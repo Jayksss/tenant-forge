@@ -1,0 +1,28 @@
+import { NextResponse } from "next/server";
+import { createTenant, listTenants } from "@/lib/tenant-store";
+
+export async function GET() {
+  return NextResponse.json({ tenants: listTenants() });
+}
+
+export async function POST(request: Request) {
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  }
+  if (!body || typeof body !== "object") {
+    return NextResponse.json({ error: "Body required" }, { status: 400 });
+  }
+  const name = (body as { name?: unknown }).name;
+  const slug = (body as { slug?: unknown }).slug;
+  if (typeof name !== "string" || !name.trim()) {
+    return NextResponse.json({ error: "name is required" }, { status: 400 });
+  }
+  const tenant = createTenant(
+    name,
+    typeof slug === "string" && slug.trim() ? slug : undefined,
+  );
+  return NextResponse.json({ tenant }, { status: 201 });
+}
