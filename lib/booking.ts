@@ -1,0 +1,194 @@
+import { prisma } from "./db";
+import { formatDbId, parseDbId } from "./db-id";
+import {
+  buildSlotAvailability,
+  formatTime24,
+  generateTimeSlotStarts,
+  isDateBlocked,
+  isPastDateYmd,
+  isPastSlotTime,
+  isTimeBlockedBySettings,
+  slotStartToDate,
+  type BookingScheduleSettings,
+  type BookingSlotAvailability,
+} from "./booking-settings";
+
+export type { BookingScheduleSettings, BookingSlotAvailability } from "./booking-settings";
+export {
+  DEFAULT_BOOKING_SETTINGS,
+  formatDateYmd,
+  formatTime24,
+  generateTimeSlotStarts,
+  getBookingSettings,
+  getStoreBusinessHours,
+  isPastDateYmd,
+  isPastSlotTime,
+  isDateBlocked,
+  isTimeBlockedBySettings,
+  normalizeBookingSettings,
+  parseTime24,
+} from "./booking-settings";
+
+export type BookingEntryRecord = {
+  id: string;
+  tenantId: string;
+  slotStart: string;
+  guestName: string;
+  guestPhone: string | null;
+  teamCount: number;
+  createdAt: string;
+};
+
+function mapEntry(row: {
+  id: bigint;
+  tenantId: bigint;
+  slotStart: Date;
+  guestName: string;
+  guestPhone: string | null;
+  teamCount: number;
+  createdAt: Date;
+}): BookingEntryRecord {
+  return {
+    id: formatDbId(row.id),
+    tenantId: formatDbId(row.tenantId),
+    slotStart: row.slotStart.toISOString(),
+    guestName: row.guestName,
+    guestPhone: row.guestPhone,
+    teamCount: row.teamCount,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+export async function countBookedTeamsBySlot(
+  tenantId: string,
+  dateYmd: string,
+): Promise<Map<string, number>> {
+  const tid = parseDbId(tenantId);
+  if (tid == null) return new Map();
+
+  const dayStart = slotStartToDate(dateYmd, "00:00");
+  const dayEnd = slotStartToDate(dateYmd, "23:59");
+  if (!dayStart || !dayEnd) return new Map();
+
+  dayEnd.setHours(23, 59, 59, 999);
+
+  const rows = await prisma.bookingEntry.findMany({
+    where: {
+      tenantId: tid,
+      useYn: "Y",
+      slotStart: { gte: dayStart, lte: dayEnd },
+    },
+    select: { slotStart: true, teamCount: true },
+  });
+
+  const map = new Map<string, number>();
+  for (const row of rows) {
+    const key = formatTime24(
+      row.slotStart.getHours(),
+      row.slotStart.getMinutes(),
+    );
+    map.set(key, (map.get(key) ?? 0) + row.teamCount);
+  }
+  return map;
+}
+
+export async function getSlotAvailabilityForDate(
+  tenantId: string,
+  settings: BookingScheduleSettings,
+  dateYmd: string,
+): Promise<BookingSlotAvailability[]> {
+  const booked = await countBookedTeamsBySlot(tenantId, dateYmd);
+  return buildSlotAvailability(settings, booked, dateYmd);
+}
+
+export async function listBookingEntries(
+  tenantId: string,
+  limit = 50,
+): Promise<BookingEntryRecord[]> {
+  const tid = parseDbId(tenantId);
+  if (tid == null) return [];
+
+  const rows = await prisma.bookingEntry.findMany({
+    where: { tenantId: tid, useYn: "Y" },
+    orderBy: { slotStart: "desc" },
+    take: limit,
+  });
+  return rows.map(mapEntry);
+}
+
+export async function createBookingEntry(input: {
+  tenantId: string;
+  dateYmd: string;
+  time: string;
+  guestName: string;
+  guestPhone?: string;
+  teamCount?: number;
+  settings: BookingScheduleSettings;
+}): Promise<{ ok: true; entry: BookingEntryRecord } | { ok: false; error: string }> {
+  const tid = parseDbId(input.tenantId);
+  if (tid == null) return { ok: false, error: "잘못된 사이트입니다." };
+
+  const name = input.guestName.trim();
+  if (!name) return { ok: false, error: "이름을 입력해 주세요." };
+
+  const slotStart = slotStartToDate(input.dateYmd, input.time);
+  if (!slotStart) return { ok: false, error: "날짜·시간이 올바르지 않습니다." };
+
+  if (isPastDateYmd(input.dateYmd)) {
+    return { ok: false, error: "지난 날짜는 예약할 수 없습니다." };
+  }
+
+  if (isDateBlocked(input.dateYmd, input.settings)) {
+    return { ok: false, error: "예약을 받지 않는 날짜입니다." };
+  }
+
+  const allowed = generateTimeSlotStarts(input.settings);
+  if (!allowed.includes(input.time)) {
+    return { ok: false, error: "선택할 수 없는 시간입니다." };
+  }
+
+  if (isPastSlotTime(input.dateYmd, input.time)) {
+    return { ok: false, error: "지난 시간은 예약할 수 없습니다." };
+  }
+
+  if (isTimeBlockedBySettings(input.time, input.settings)) {
+    return { ok: false, error: "예약이 막힌 시간입니다." };
+  }
+
+  const teamCount = Math.max(
+    1,
+    Math.min(input.teamCount ?? 1, input.settings.maxTeamsPerSlot),
+  );
+  const booked = await countBookedTeamsBySlot(input.tenantId, input.dateYmd);
+  const current = booked.get(input.time) ?? 0;
+  if (current + teamCount > input.settings.maxTeamsPerSlot) {
+    return { ok: false, error: "해당 시간은 마감되었습니다." };
+  }
+
+  const row = await prisma.bookingEntry.create({
+    data: {
+      tenantId: tid,
+      slotStart,
+      guestName: name.slice(0, 100),
+      guestPhone: input.guestPhone?.trim().slice(0, 30) || null,
+      teamCount,
+    },
+  });
+
+  return { ok: true, entry: mapEntry(row) };
+}
+
+export async function cancelBookingEntry(
+  tenantId: string,
+  entryId: string,
+): Promise<boolean> {
+  const tid = parseDbId(tenantId);
+  const eid = parseDbId(entryId);
+  if (tid == null || eid == null) return false;
+
+  const result = await prisma.bookingEntry.updateMany({
+    where: { id: eid, tenantId: tid },
+    data: { useYn: "N" },
+  });
+  return result.count > 0;
+}

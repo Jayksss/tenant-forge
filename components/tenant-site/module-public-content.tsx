@@ -1,113 +1,16 @@
 import Link from "next/link";
-import type { Tenant } from "@/lib/tenant-store";
+import type { Tenant } from "@/lib/tenant-types";
 import type { ModuleId } from "@/lib/modules";
 import { MODULE_LABELS } from "@/lib/modules";
+import { TenantPublicHome } from "@/components/tenant-site/tenant-public-home";
+
+export { TenantPublicHome };
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
     <h2 className="text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
       {children}
     </h2>
-  );
-}
-
-export function TenantPublicHome({
-  tenant,
-  moduleIds,
-}: {
-  tenant: Tenant;
-  moduleIds: ModuleId[];
-}) {
-  const hasExtras = moduleIds.some((id) => id !== "admin");
-
-  return (
-    <div className="space-y-12">
-      <section className="relative overflow-hidden rounded-3xl border border-zinc-200/80 bg-gradient-to-br from-zinc-50 via-white to-emerald-50/40 px-6 py-12 shadow-sm dark:border-zinc-800 dark:from-zinc-900 dark:via-zinc-950 dark:to-emerald-950/20 sm:px-10 sm:py-16">
-        <div className="relative max-w-2xl">
-          <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">
-            {tenant.name}
-          </p>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight text-zinc-900 sm:text-4xl dark:text-zinc-50">
-            {tenant.name}에 오신 것을 환영합니다
-          </h1>
-          <p className="mt-4 text-base leading-7 text-zinc-600 dark:text-zinc-400">
-            아래 메뉴에서 필요한 서비스로 이동할 수 있습니다. 문의나 예약이
-            필요하시면 언제든지 연락 주세요.
-          </p>
-          {hasExtras ? (
-            <div className="mt-8 flex flex-wrap gap-3">
-              {moduleIds.includes("booking") && (
-                <Link
-                  href={`/t/${tenant.slug}/booking`}
-                  className="inline-flex rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-500"
-                >
-                  예약하기
-                </Link>
-              )}
-              {moduleIds.includes("forum") && (
-                <Link
-                  href={`/t/${tenant.slug}/forum`}
-                  className="inline-flex rounded-xl border border-zinc-300 bg-white px-5 py-2.5 text-sm font-semibold text-zinc-800 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
-                >
-                  소식 보기
-                </Link>
-              )}
-              {moduleIds.includes("members") && (
-                <Link
-                  href={`/t/${tenant.slug}/members`}
-                  className="inline-flex rounded-xl border border-zinc-300 bg-white px-5 py-2.5 text-sm font-semibold text-zinc-800 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
-                >
-                  로그인
-                </Link>
-              )}
-            </div>
-          ) : null}
-        </div>
-      </section>
-
-      {hasExtras ? (
-        <section className="space-y-4">
-          <SectionTitle>이용 가능한 서비스</SectionTitle>
-          <ul className="grid gap-4 sm:grid-cols-2">
-            {moduleIds
-              .filter((id) => id !== "admin")
-              .map((id) => (
-                <li key={id}>
-                  <Link
-                    href={`/t/${tenant.slug}/${id}`}
-                    className="group flex h-full flex-col rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm transition hover:border-emerald-300/80 hover:shadow-md dark:border-zinc-800 dark:bg-zinc-900/40 dark:hover:border-emerald-800/60"
-                  >
-                    <span className="text-base font-medium text-zinc-900 group-hover:text-emerald-800 dark:text-zinc-100 dark:group-hover:text-emerald-300">
-                      {MODULE_LABELS[id]}
-                    </span>
-                    <span className="mt-2 text-sm leading-6 text-zinc-600 dark:text-zinc-400">
-                      {id === "forum" && "공지와 소식을 확인하세요."}
-                      {id === "members" && "회원 가입 및 로그인(데모 화면)입니다."}
-                      {id === "payments" && "요금제 및 결제 안내를 확인하세요."}
-                      {id === "booking" && "날짜와 시간을 선택해 예약할 수 있습니다."}
-                      {id === "cms" && "페이지·콘텐츠 블록을 구성합니다."}
-                      {id === "rbac" && "역할별 접근 권한을 설정합니다."}
-                      {id === "notifications" && "알림 수신 설정을 관리합니다."}
-                      {id === "dataModel" && "서비스 데이터 구조를 정의합니다."}
-                      {id === "apiGen" && "외부 연동용 API 문서를 확인합니다."}
-                    </span>
-                    <span className="mt-4 text-sm font-medium text-emerald-700 dark:text-emerald-400">
-                      이동 →
-                    </span>
-                  </Link>
-                </li>
-              ))}
-          </ul>
-        </section>
-      ) : (
-        <section className="rounded-2xl border border-zinc-200 bg-zinc-50/80 px-6 py-10 text-center dark:border-zinc-800 dark:bg-zinc-900/30">
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            아직 공개 메뉴가 없습니다. 운영자가 모듈을 켜면 이곳에 서비스 카드가
-            나타납니다.
-          </p>
-        </section>
-      )}
-    </div>
   );
 }
 
@@ -129,81 +32,9 @@ export function ModulePublicContent({
 
   switch (moduleId) {
     case "forum":
-      return (
-        <div className="space-y-8">
-          <div>
-            {back}
-            <h1 className="mt-4 text-2xl font-semibold">소식 · 게시판</h1>
-            <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-              {tenant.name}의 공지와 소식입니다.
-            </p>
-          </div>
-          <ul className="divide-y divide-zinc-200 rounded-2xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900/40">
-            {[
-              { t: "영업 시간 안내", d: "2026.05.10", s: "평일 09:00–18:00, 주말 휴무입니다." },
-              { t: "신메뉴 출시", d: "2026.05.08", s: "시즌 한정 음료를 만나보세요." },
-              { t: "시스템 점검 안내", d: "2026.05.01", s: "새벽 2시–4시 일시적으로 예약이 제한될 수 있습니다." },
-            ].map((row) => (
-              <li key={row.t} className="px-5 py-4">
-                <p className="text-xs text-zinc-500">{row.d}</p>
-                <p className="mt-1 font-medium text-zinc-900 dark:text-zinc-100">{row.t}</p>
-                <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{row.s}</p>
-              </li>
-            ))}
-          </ul>
-          <p className="text-xs text-zinc-500">
-            데모용 목록입니다. 실제 서비스에서는 DB·API와 연동됩니다.
-          </p>
-        </div>
-      );
     case "members":
-      return (
-        <div className="space-y-8">
-          <div>
-            {back}
-            <h1 className="mt-4 text-2xl font-semibold">회원</h1>
-            <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-              가입 후 예약 내역과 알림을 한곳에서 관리할 수 있습니다.
-            </p>
-          </div>
-          <div className="grid gap-6 sm:grid-cols-2">
-            <div className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900/40">
-              <h2 className="font-medium">로그인</h2>
-              <div className="mt-4 space-y-3">
-                <input
-                  readOnly
-                  placeholder="이메일"
-                  className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
-                />
-                <input
-                  readOnly
-                  type="password"
-                  placeholder="비밀번호"
-                  className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
-                />
-                <button
-                  type="button"
-                  className="w-full rounded-lg bg-zinc-900 py-2 text-sm font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
-                >
-                  로그인 (데모)
-                </button>
-              </div>
-            </div>
-            <div className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900/40">
-              <h2 className="font-medium">회원가입</h2>
-              <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-                실제 가입 처리 전까지는 화면만 제공되는 미리보기입니다.
-              </p>
-              <button
-                type="button"
-                className="mt-6 w-full rounded-lg border border-zinc-300 py-2 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-600 dark:hover:bg-zinc-800"
-              >
-                약관 동의 후 가입하기
-              </button>
-            </div>
-          </div>
-        </div>
-      );
+    case "booking":
+      return null;
     case "payments":
       return (
         <div className="space-y-8">
@@ -246,41 +77,7 @@ export function ModulePublicContent({
           </div>
         </div>
       );
-    case "booking":
-      return (
-        <div className="space-y-8">
-          <div>
-            {back}
-            <h1 className="mt-4 text-2xl font-semibold">예약</h1>
-            <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-              원하는 날짜와 시간을 선택해 주세요.
-            </p>
-          </div>
-          <div className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900/40">
-            <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">이번 주</p>
-            <div className="mt-4 grid grid-cols-7 gap-2 text-center text-xs">
-              {["월", "화", "수", "목", "금", "토", "일"].map((d) => (
-                <div key={d} className="py-2 font-medium text-zinc-500">
-                  {d}
-                </div>
-              ))}
-              {Array.from({ length: 7 }, (_, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  className="rounded-lg border border-zinc-200 py-3 text-sm hover:border-emerald-400 hover:bg-emerald-50 dark:border-zinc-700 dark:hover:border-emerald-600 dark:hover:bg-emerald-950/40"
-                >
-                  {12 + i}
-                </button>
-              ))}
-            </div>
-            <p className="mt-4 text-xs text-zinc-500">
-              데모: 버튼은 동작하지 않습니다. 실제 예약은 백엔드 연동 후 가능합니다.
-            </p>
-          </div>
-        </div>
-      );
-    case "cms":
+    case "payments":
       return (
         <div className="space-y-6">
           <div>

@@ -1,157 +1,231 @@
-import type { ModuleId } from "./modules";
-import { MODULE_IDS } from "./modules";
+import { prisma } from "./db";
+import { logAudit } from "./audit";
+import { parseDbId } from "./db-id";
+import { toJsonField } from "./db-json";
+import { appStatusToDb } from "./db-status";
+import {
+  applyModuleDependencies,
+  MODULE_IDS,
+  type ModuleId,
+} from "./modules";
+import { dbToTenant, serializeModules, defaultModulesRecord } from "./tenant-mapper";
+import {
+  defaultSitePlan,
+  serializeSitePlan,
+  syncSitePlanModules,
+  type SitePlan,
+} from "./site-plan";
+import type { Tenant, TenantStatus } from "./tenant-types";
 
-export type Tenant = {
-  id: string;
-  slug: string;
-  name: string;
-  modules: Record<ModuleId, boolean>;
-  createdAt: string;
-};
+export type { Tenant, TenantStatus, ForumPost } from "./tenant-types";
+export { normalizeManualSlug } from "./tenant-slug";
 
-function defaultModules(): Record<ModuleId, boolean> {
-  return {
-    forum: false,
-    members: false,
-    payments: false,
-    booking: false,
-    cms: false,
-    rbac: false,
-    notifications: false,
-    dataModel: false,
-    apiGen: false,
-    admin: true,
-  };
+export async function listTenants(): Promise<Tenant[]> {
+  const rows = await prisma.tenant.findMany({
+    where: { useYn: "Y" },
+    orderBy: { createdAt: "desc" },
+  });
+  return rows.map(dbToTenant);
 }
 
-declare global {
-  var __tenantForgeStore: Tenant[] | undefined;
+export async function getTenantBySlug(slug: string): Promise<Tenant | undefined> {
+  const row = await prisma.tenant.findFirst({
+    where: { slug, useYn: "Y" },
+  });
+  return row ? dbToTenant(row) : undefined;
 }
 
-function getStore(): Tenant[] {
-  if (!globalThis.__tenantForgeStore) {
-    globalThis.__tenantForgeStore = [
-      {
-        id: "seed-1",
-        slug: "demo-restaurant",
-        name: "데모 음식점",
-        modules: {
-          ...defaultModules(),
-          members: true,
-          booking: true,
-        },
-        createdAt: new Date().toISOString(),
-      },
-      {
-        id: "seed-2",
-        slug: "demo-company",
-        name: "데모 회사 소개",
-        modules: {
-          ...defaultModules(),
-          forum: false,
-          payments: false,
-        },
-        createdAt: new Date().toISOString(),
-      },
-    ];
-  }
-  return globalThis.__tenantForgeStore;
+export async function getTenantById(id: string): Promise<Tenant | undefined> {
+  const dbId = parseDbId(id);
+  if (dbId == null) return undefined;
+
+  const row = await prisma.tenant.findFirst({
+    where: { id: dbId, useYn: "Y" },
+  });
+  return row ? dbToTenant(row) : undefined;
 }
 
-export function listTenants(): Tenant[] {
-  return [...getStore()].sort(
-    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-  );
-}
-
-export function getTenantBySlug(slug: string): Tenant | undefined {
-  return getStore().find((t) => t.slug === slug);
-}
-
-export function getTenantById(id: string): Tenant | undefined {
-  return getStore().find((t) => t.id === id);
-}
-
-function slugifyAscii(input: string): string {
-  const s = input
-    .trim()
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .replace(/-+/g, "-")
-    .slice(0, 48);
-  return s;
-}
-
-/** 수동 슬러그: 영문·숫자·하이픈만 허용 */
-export function normalizeManualSlug(slug: string): string | null {
-  const s = slug
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, "")
-    .replace(/-+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 48);
-  if (s.length < 2) return null;
-  return s;
-}
-
-export function createTenant(name: string, slugHint?: string): Tenant {
-  const store = getStore();
+export async function createTenant(
+  name: string,
+  slugHint?: string,
+  tagline?: string | null,
+): Promise<Tenant> {
+  const { slugifyAscii, normalizeManualSlug } = await import("./tenant-slug");
   let base = slugHint
-    ? normalizeManualSlug(slugHint) ?? slugifyAscii(slugHint)
+    ? (normalizeManualSlug(slugHint) ?? slugifyAscii(slugHint))
     : slugifyAscii(name);
-  if (!base) base = `site-${crypto.randomUUID().slice(0, 8)}`;
+  if (!base) base = `site-${Date.now().toString(36)}`;
+
   let slug = base;
   let n = 1;
-  while (store.some((t) => t.slug === slug)) {
+  while (await prisma.tenant.findUnique({ where: { slug } })) {
     slug = `${base}-${n++}`;
   }
-  const tenant: Tenant = {
-    id: crypto.randomUUID(),
+
+  const modules = defaultModulesRecord();
+  const plan = defaultSitePlan({
     slug,
     name: name.trim(),
-    modules: defaultModules(),
-    createdAt: new Date().toISOString(),
-  };
-  store.push(tenant);
+    tagline: tagline?.trim() || null,
+    modules,
+  });
+
+  const row = await prisma.tenant.create({
+    data: {
+      slug,
+      name: name.trim(),
+      statusCode: "DRAFT",
+      primaryColor: "#059669",
+      tagline: tagline?.trim() || null,
+      modulesJson: toJsonField(serializeModules(modules)),
+      sitePlanJson: toJsonField(serializeSitePlan(plan)),
+      useYn: "Y",
+    },
+  });
+
+  await prisma.boardMaster.create({
+    data: {
+      tenantId: row.id,
+      boardCode: "default",
+      boardName: "공지·소식",
+    },
+  });
+
+  const tenant = dbToTenant(row);
+  await logAudit("tenant.created", tenant.slug, tenant.id);
   return tenant;
 }
 
-export function setTenantModules(
+export async function updateTenantProfile(
+  id: string,
+  patch: {
+    status?: TenantStatus;
+    primaryColor?: string;
+    tagline?: string | null;
+    name?: string;
+  },
+): Promise<Tenant | undefined> {
+  const dbId = parseDbId(id);
+  if (dbId == null) return undefined;
+
+  const existing = await prisma.tenant.findFirst({
+    where: { id: dbId, useYn: "Y" },
+  });
+  if (!existing) return undefined;
+
+  const row = await prisma.tenant.update({
+    where: { id: dbId },
+    data: {
+      ...(patch.status !== undefined
+        ? { statusCode: appStatusToDb(patch.status) }
+        : {}),
+      ...(patch.primaryColor !== undefined
+        ? { primaryColor: patch.primaryColor }
+        : {}),
+      ...(patch.tagline !== undefined ? { tagline: patch.tagline } : {}),
+      ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
+      ...(patch.status === "published" ? { publishedAt: new Date() } : {}),
+    },
+  });
+  const tenant = dbToTenant(row);
+  await logAudit("tenant.profile_updated", JSON.stringify(patch), id);
+  return tenant;
+}
+
+export async function setTenantModules(
   id: string,
   modules: Partial<Record<ModuleId, boolean>>,
-): Tenant | undefined {
-  const tenant = getTenantById(id);
-  if (!tenant) return undefined;
+): Promise<Tenant | undefined> {
+  const dbId = parseDbId(id);
+  if (dbId == null) return undefined;
+
+  const existing = await prisma.tenant.findFirst({
+    where: { id: dbId, useYn: "Y" },
+  });
+  if (!existing) return undefined;
+
+  const current = dbToTenant(existing).modules;
+  const merged = { ...current };
   for (const key of MODULE_IDS) {
     if (key in modules) {
       if (key === "admin") {
-        tenant.modules.admin = true;
+        merged.admin = true;
         continue;
       }
-      tenant.modules[key] = Boolean(modules[key]);
+      merged[key] = Boolean(modules[key]);
     }
   }
-  tenant.modules.admin = true;
+  const withDeps = applyModuleDependencies(merged);
+
+  const prev = dbToTenant(existing);
+  const syncedPlan = syncSitePlanModules(prev.sitePlan, {
+    ...prev,
+    modules: withDeps,
+  });
+
+  const row = await prisma.tenant.update({
+    where: { id: dbId },
+    data: {
+      modulesJson: toJsonField(serializeModules(withDeps)),
+      sitePlanJson: toJsonField(serializeSitePlan(syncedPlan)),
+    },
+  });
+  const tenant = dbToTenant(row);
+  await logAudit("tenant.modules_updated", serializeModules(withDeps), id);
   return tenant;
+}
+
+export async function updateSitePlan(
+  id: string,
+  plan: SitePlan,
+): Promise<Tenant | undefined> {
+  const dbId = parseDbId(id);
+  if (dbId == null) return undefined;
+
+  const existing = await prisma.tenant.findFirst({
+    where: { id: dbId, useYn: "Y" },
+  });
+  if (!existing) return undefined;
+
+  const tenant = dbToTenant(existing);
+  const synced = syncSitePlanModules(plan, tenant);
+
+  const row = await prisma.tenant.update({
+    where: { id: dbId },
+    data: { sitePlanJson: toJsonField(serializeSitePlan(synced)) },
+  });
+  const updated = dbToTenant(row);
+  await logAudit("tenant.site_plan_updated", tenant.slug, id);
+  return updated;
 }
 
 export function enabledModuleRoutes(tenant: Tenant): ModuleId[] {
   return MODULE_IDS.filter((id) => tenant.modules[id]);
 }
 
-/** 공개 사이트 네비·홈 카드용 (관리자 모듈 제외) */
 export function enabledPublicModuleRoutes(tenant: Tenant): ModuleId[] {
   return MODULE_IDS.filter((id) => tenant.modules[id] && id !== "admin");
 }
 
-export function deleteTenant(id: string): boolean {
-  const store = getStore();
-  const i = store.findIndex((t) => t.id === id);
-  if (i === -1) return false;
-  store.splice(i, 1);
+export async function deleteTenant(id: string): Promise<boolean> {
+  const dbId = parseDbId(id);
+  if (dbId == null) return false;
+
+  const existing = await prisma.tenant.findFirst({
+    where: { id: dbId, useYn: "Y" },
+  });
+  if (!existing) return false;
+
+  await prisma.tenant.delete({ where: { id: dbId } });
+  await logAudit("tenant.deleted", existing.slug, id);
   return true;
+}
+
+/** draft 테넌트는 미리보기 쿼리 없이 공개 접근 불가 */
+export function canViewPublicTenant(
+  tenant: Tenant,
+  opts: { preview?: boolean },
+): boolean {
+  if (tenant.status === "published") return true;
+  return Boolean(opts.preview);
 }

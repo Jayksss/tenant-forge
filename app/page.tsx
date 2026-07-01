@@ -1,5 +1,7 @@
-import PortalHome from "@/components/portal-home";
+import { redirect } from "next/navigation";
+import { getPlatformUser } from "@/lib/platform-session";
 
-export default function Home() {
-  return <PortalHome />;
+export default async function HomePage() {
+  const user = await getPlatformUser();
+  redirect(user ? "/dashboard" : "/login");
 }

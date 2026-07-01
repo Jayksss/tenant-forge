@@ -1,7 +1,11 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+# =============================================================================
+# Tenant Forge — Git ignore
+# 커밋 대상: app/, components/, lib/, prisma/, docs/, public/, 설정 파일
+# 제외: 비밀·로컬 DB·빌드 산출물·생성 코드
+# =============================================================================
 
-# dependencies
-/node_modules
+# --- Dependencies ---
+/node_modules/
 /.pnp
 .pnp.*
 .yarn/*
@@ -10,32 +14,54 @@
 !.yarn/releases
 !.yarn/versions
 
-# testing
-/coverage
-
-# next.js
+# --- Next.js / build ---
 /.next/
 /out/
+/build/
 
-# production
-/build
+# --- Environment (비밀값 — *.example 템플릿만 커밋) ---
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+.env.development
+.env.production
+!.env.example
+!.env.production.example
 
-# misc
+# --- Local database files (legacy SQLite 등) ---
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# --- Prisma Client (npm run postinstall / prisma generate) ---
+/src/generated/
+
+# --- TypeScript / tooling ---
+*.tsbuildinfo
+next-env.d.ts
+
+# --- Test / coverage ---
+/coverage/
+
+# --- Deploy ---
+.vercel/
+
+# --- OS / editor ---
 .DS_Store
+Thumbs.db
 *.pem
+.idea/
+*.swp
+*.swo
 
-# debug
+# --- Logs / temp ---
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
-
-# env files (can opt-in for committing if needed)
-.env*
-
-# vercel
-.vercel
-
-# typescript
-*.tsbuildinfo
-next-env.d.ts
+*.log
+.tmp*
+.tmp-*

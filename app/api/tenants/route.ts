@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { createTenant, listTenants } from "@/lib/tenant-store";
 
 export async function GET() {
-  return NextResponse.json({ tenants: listTenants() });
+  const tenants = await listTenants();
+  return NextResponse.json({ tenants });
 }
 
 export async function POST(request: Request) {
@@ -20,7 +21,7 @@ export async function POST(request: Request) {
   if (typeof name !== "string" || !name.trim()) {
     return NextResponse.json({ error: "name is required" }, { status: 400 });
   }
-  const tenant = createTenant(
+  const tenant = await createTenant(
     name,
     typeof slug === "string" && slug.trim() ? slug : undefined,
   );

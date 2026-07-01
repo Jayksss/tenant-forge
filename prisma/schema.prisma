@@ -1,0 +1,96 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+/// tenant_master
+model Tenant {
+  id           BigInt   @id @default(autoincrement()) @map("tenant_id")
+  slug         String   @unique @map("tenant_slug") @db.VarChar(64)
+  name         String   @map("tenant_name") @db.VarChar(200)
+  statusCode   String   @default("DRAFT") @map("status_code") @db.VarChar(20)
+  primaryColor String   @default("#059669") @map("primary_color") @db.Char(7)
+  tagline      String?  @db.VarChar(500)
+  modulesJson  Json     @map("modules_json")
+  sitePlanJson Json?    @map("site_plan_json")
+  publishedAt  DateTime? @map("published_at") @db.DateTime(0)
+  useYn        String   @default("Y") @map("use_yn") @db.Char(1)
+  createdAt    DateTime @default(now()) @map("created_at") @db.DateTime(0)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.DateTime(0)
+
+  boards      BoardMaster[]
+  forumPosts  ForumPost[]
+  auditLogs   AuditLog[]
+  bookingEntries BookingEntry[]
+
+  @@map("tenant_master")
+}
+
+/// board_master
+model BoardMaster {
+  id        BigInt @id @default(autoincrement()) @map("board_id")
+  tenantId  BigInt @map("tenant_id")
+  boardCode String @map("board_code") @db.VarChar(50)
+  boardName String @default("공지·소식") @map("board_name") @db.VarChar(100)
+  useYn     String @default("Y") @map("use_yn") @db.Char(1)
+
+  tenant Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  posts  ForumPost[]
+
+  @@unique([tenantId, boardCode], map: "uk_board_master_01")
+  @@map("board_master")
+}
+
+/// board_post
+model ForumPost {
+  id        BigInt   @id @default(autoincrement()) @map("post_id")
+  tenantId  BigInt   @map("tenant_id")
+  boardId   BigInt   @map("board_id")
+  title     String   @db.VarChar(300)
+  body      String   @map("content") @db.LongText
+  useYn     String   @default("Y") @map("use_yn") @db.Char(1)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(0)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.DateTime(0)
+
+  tenant Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  board  BoardMaster @relation(fields: [boardId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, createdAt], map: "idx_board_post_01")
+  @@map("board_post")
+}
+
+/// audit_log
+model AuditLog {
+  id        BigInt   @id @default(autoincrement()) @map("log_id")
+  tenantId  BigInt?  @map("tenant_id")
+  action    String   @map("action_code") @db.VarChar(100)
+  detail    String?  @map("detail_text") @db.Text
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(0)
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, createdAt], map: "idx_audit_log_01")
+  @@map("audit_log")
+}
+
+/// booking_entry — 예약 (날짜·시간 슬롯 기준)
+model BookingEntry {
+  id         BigInt   @id @default(autoincrement()) @map("booking_entry_id")
+  tenantId   BigInt   @map("tenant_id")
+  slotStart  DateTime @map("slot_start") @db.DateTime(0)
+  guestName  String   @map("guest_name") @db.VarChar(100)
+  guestPhone String?  @map("guest_phone") @db.VarChar(30)
+  teamCount  Int      @default(1) @map("team_count")
+  statusCode String   @default("CONFIRMED") @map("status_code") @db.VarChar(20)
+  useYn      String   @default("Y") @map("use_yn") @db.Char(1)
+  createdAt  DateTime @default(now()) @map("created_at") @db.DateTime(0)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, slotStart], map: "idx_booking_entry_01")
+  @@map("booking_entry")
+}

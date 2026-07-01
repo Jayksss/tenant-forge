@@ -1,18 +1,23 @@
+import { redirect } from "next/navigation";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
+import { platformCookieName } from "@/lib/platform-session";
 
-/**
- * 개발: foo.localhost:20600 → 내부적으로 /t/foo 로 rewrite
- * 운영: TENANT_HOST_SUFFIX 예) .sites.example.com
- */
-export function middleware(request: NextRequest) {
+const AUTH_PATHS = ["/login", "/signup", "/forgot-password"];
+
+function isAuthenticated(request: NextRequest): boolean {
+  return Boolean(request.cookies.get(platformCookieName())?.value);
+}
+
+function tenantSubdomainRewrite(request: NextRequest): NextResponse | null {
   const path = request.nextUrl.pathname;
   if (
     path.startsWith("/api") ||
     path.startsWith("/_next") ||
-    path.startsWith("/dashboard")
+    path.startsWith("/dashboard") ||
+    AUTH_PATHS.includes(path)
   ) {
-    return NextResponse.next();
+    return null;
   }
 
   const hostHeader = request.headers.get("host") ?? "";
@@ -21,18 +26,52 @@ export function middleware(request: NextRequest) {
     process.env.TENANT_HOST_SUFFIX?.toLowerCase() ?? ".localhost";
 
   if (hostname === "localhost" || hostname === "127.0.0.1") {
-    return NextResponse.next();
+    return null;
   }
 
   if (suffix && hostname.endsWith(suffix)) {
     const sub = hostname.slice(0, -suffix.length).replace(/\.$/, "");
     if (!sub || sub === "www" || sub === "app") {
-      return NextResponse.next();
+      return null;
     }
     const url = request.nextUrl.clone();
-    const path = url.pathname === "/" ? "" : url.pathname;
-    url.pathname = `/t/${sub}${path}`;
+    const rest = url.pathname === "/" ? "" : url.pathname;
+    url.pathname = `/t/${sub}${rest}`;
     return NextResponse.rewrite(url);
+  }
+
+  return null;
+}
+
+export function middleware(request: NextRequest) {
+  const rewrite = tenantSubdomainRewrite(request);
+  if (rewrite) return rewrite;
+
+  const { pathname } = request.nextUrl;
+  const authed = isAuthenticated(request);
+
+  if (pathname.startsWith("/dashboard") && !authed) {
+    const login = request.nextUrl.clone();
+    login.pathname = "/login";
+    return NextResponse.redirect(login);
+  }
+
+  if (AUTH_PATHS.includes(pathname) && authed) {
+    const dash = request.nextUrl.clone();
+    dash.pathname = "/dashboard";
+    return NextResponse.redirect(dash);
+  }
+
+  if (pathname === "/" && !authed) {
+    const login = request.nextUrl.clone();
+    login.pathname = "/login";
+    return NextResponse.redirect(login);
+  }
+
+  if (pathname === "/" && authed) {
+    const dash = request.nextUrl.clone();
+    dash.pathname = "/dashboard";
+    return NextResponse.redirect(dash);
   }
 
   return NextResponse.next();

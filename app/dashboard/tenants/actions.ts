@@ -8,10 +8,10 @@ export async function deleteTenantAction(formData: FormData): Promise<void> {
   const id = String(formData.get("tenantId") ?? "");
   if (!id) redirect("/dashboard/tenants");
 
-  const tenant = getTenantById(id);
+  const tenant = await getTenantById(id);
   if (!tenant) redirect("/dashboard/tenants");
 
-  deleteTenant(id);
+  await deleteTenant(id);
 
   revalidatePath("/dashboard/tenants");
   revalidatePath(`/dashboard/tenants/${id}`);

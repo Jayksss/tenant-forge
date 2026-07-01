@@ -18,8 +18,23 @@ function moduleBadges(modules: Record<ModuleId, boolean>) {
     ));
 }
 
-export default function TenantsListPage() {
-  const tenants = listTenants();
+function statusBadge(status: string) {
+  const published = status === "published";
+  return (
+    <span
+      className={
+        published
+          ? "rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+          : "rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-amber-900 dark:bg-amber-950 dark:text-amber-200"
+      }
+    >
+      {published ? "published" : "draft"}
+    </span>
+  );
+}
+
+export default async function TenantsListPage() {
+  const tenants = await listTenants();
 
   return (
     <div className="space-y-6">
@@ -44,6 +59,7 @@ export default function TenantsListPage() {
             <tr>
               <th className="px-4 py-3 font-medium">이름</th>
               <th className="px-4 py-3 font-medium">슬러그</th>
+              <th className="px-4 py-3 font-medium">상태</th>
               <th className="px-4 py-3 font-medium">모듈</th>
               <th className="w-48 px-4 py-3 text-right font-medium">작업</th>
             </tr>
@@ -55,8 +71,9 @@ export default function TenantsListPage() {
                 <td className="px-4 py-3 font-mono text-xs text-zinc-600 dark:text-zinc-400">
                   {t.slug}
                 </td>
+                <td className="px-4 py-3">{statusBadge(t.status)}</td>
                 <td className="px-4 py-3">
-                  <div className="flex flex-wrap gap-1">{moduleBadges(t.modules)}</div>
+                  <span className="flex flex-wrap gap-1">{moduleBadges(t.modules)}</span>
                 </td>
                 <td className="px-4 py-3 text-right">
                   <div className="flex flex-wrap items-center justify-end gap-2">
@@ -81,7 +98,8 @@ export default function TenantsListPage() {
         </table>
         {tenants.length === 0 && (
           <p className="px-4 py-8 text-center text-sm text-zinc-500">
-            테넌트가 없습니다. 새로 만드세요.
+            테넌트가 없습니다. 새로 만들거나{" "}
+            <code className="font-mono text-xs">npm run db:seed</code> 를 실행하세요.
           </p>
         )}
       </div>

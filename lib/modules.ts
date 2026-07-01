@@ -19,26 +19,67 @@ export function isModuleId(value: string): value is ModuleId {
 
 export const MODULE_LABELS: Record<ModuleId, string> = {
   forum: "게시판",
-  members: "회원 / 로그인",
+  members: "회원 · 로그인",
   payments: "결제",
   booking: "예약",
-  cms: "콘텐츠 관리 (Headless CMS)",
+  cms: "추가 콘텐츠",
   rbac: "권한 관리",
   notifications: "알림",
-  dataModel: "데이터 모델 생성",
-  apiGen: "API 자동 생성",
-  admin: "관리자",
+  dataModel: "데이터 종류",
+  apiGen: "외부 연동",
+  admin: "관리 화면",
 };
 
 export const MODULE_DESCRIPTIONS: Record<ModuleId, string> = {
-  forum: "게시글·댓글 (MVP 스텁)",
-  members: "가입·세션·역할 (추후 Auth / Spring 연동)",
-  payments: "결제·구독 연동 자리 (추후 PG)",
-  booking: "예약·슬롯 (추후 캘린더)",
-  cms: "타입·필드·미디어 (추후 스키마 편집기)",
-  rbac: "역할·정책·리소스 단위 권한 (추후 정책 엔진)",
-  notifications: "이메일·푸시·인앱 (추후 큐/웹훅)",
-  dataModel: "엔티티·관계 정의 후 저장소 반영 (추후 마이그레이션)",
-  apiGen: "모델·모듈 기반 REST/OpenAPI 스캐폴드",
-  admin: "테넌트 관리·모듈 설정 화면",
+  forum: "방문자가 글을 읽고 쓸 수 있는 게시판",
+  members: "회원 가입·로그인 (데모)",
+  payments: "상품 결제·구독 (준비 중)",
+  booking: "날짜·시간 예약",
+  cms: "추가 페이지·콘텐츠 관리 (준비 중)",
+  rbac: "역할별 접근 권한 (준비 중)",
+  notifications: "이메일·앱 알림 (준비 중)",
+  dataModel: "저장할 정보 종류 정의 (준비 중)",
+  apiGen: "다른 프로그램과 연동 (준비 중)",
+  admin: "이 관리 화면 (항상 사용)",
 };
+
+/** 켤 때 함께 켜지는 의존 모듈 */
+export const MODULE_REQUIRES: Partial<Record<ModuleId, ModuleId[]>> = {
+  payments: ["members"],
+  booking: ["members"],
+  rbac: ["members"],
+  notifications: ["members"],
+};
+
+export function applyModuleDependencies(
+  modules: Record<ModuleId, boolean>,
+): Record<ModuleId, boolean> {
+  const next = { ...modules };
+  for (const [id, requires] of Object.entries(MODULE_REQUIRES) as [
+    ModuleId,
+    ModuleId[],
+  ][]) {
+    if (next[id] && requires) {
+      for (const dep of requires) {
+        next[dep] = true;
+      }
+    }
+  }
+  next.admin = true;
+  return next;
+}
+
+export function missingModuleDependencies(
+  modules: Record<ModuleId, boolean>,
+): { module: ModuleId; requires: ModuleId[] }[] {
+  const missing: { module: ModuleId; requires: ModuleId[] }[] = [];
+  for (const [id, requires] of Object.entries(MODULE_REQUIRES) as [
+    ModuleId,
+    ModuleId[],
+  ][]) {
+    if (!modules[id] || !requires?.length) continue;
+    const unmet = requires.filter((dep) => !modules[dep]);
+    if (unmet.length) missing.push({ module: id, requires: unmet });
+  }
+  return missing;
+}
