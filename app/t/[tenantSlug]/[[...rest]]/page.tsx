@@ -10,9 +10,15 @@ import {
   ModulePublicContent,
 } from "@/components/tenant-site/module-public-content";
 import { ForumPublic, ForumPublicDetail } from "@/components/tenant-site/forum-public";
+import { parseForumPage } from "@/lib/forum";
 import { MembersPublic } from "@/components/tenant-site/members-public";
 import { BookingPublic } from "@/components/tenant-site/booking-public";
-import { getStoreBusinessHours } from "@/lib/booking";
+import {
+  getStoreBusinessHours,
+  listBookingsByMemberEmail,
+} from "@/lib/booking";
+import { getAccessSettings, allowsMemberBooking } from "@/lib/access-settings";
+import { getTenantMemberSession } from "@/lib/tenant-member-session";
 import { CustomPageContent } from "@/components/tenant-site/custom-page";
 import { TenantDraftGate } from "@/components/tenant-site/tenant-draft-gate";
 
@@ -21,7 +27,7 @@ export const revalidate = 0;
 
 type Props = {
   params: Promise<{ tenantSlug: string; rest?: string[] }>;
-  searchParams: Promise<{ tfPreview?: string }>;
+  searchParams: Promise<{ tfPreview?: string; page?: string }>;
 };
 
 export default async function TenantSitePage({ params, searchParams }: Props) {
@@ -58,13 +64,26 @@ export default async function TenantSitePage({ params, searchParams }: Props) {
   }
 
   if (isModuleId(key) && tenant.modules[key]) {
-    if (key === "forum") return <ForumPublic tenant={tenant} />;
+    if (key === "forum") {
+      return (
+        <ForumPublic tenant={tenant} page={parseForumPage(sp.page)} />
+      );
+    }
     if (key === "members") return <MembersPublic tenant={tenant} />;
     if (key === "booking") {
+      const access = getAccessSettings(tenant);
+      const memberSession = await getTenantMemberSession(tenant.slug);
+      const memberBookings =
+        memberSession && allowsMemberBooking(access)
+          ? await listBookingsByMemberEmail(tenant.id, memberSession.email)
+          : [];
       return (
         <BookingPublic
           tenant={tenant}
           settings={getStoreBusinessHours(tenant)}
+          access={access}
+          memberSession={memberSession}
+          memberBookings={memberBookings}
         />
       );
     }

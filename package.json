@@ -11,7 +11,9 @@
     "db:push": "echo Use docs/mysql/02-ddl-tables.sql on MySQL server && exit 1",
     "db:seed": "prisma db seed",
     "db:seed:sql": "echo Run: mysql ... tenant_forge < docs/mysql/03-seed-demo.sql",
-    "db:booking-table": "tsx scripts/ensure-booking-entry-table.ts"
+    "db:booking-table": "tsx scripts/ensure-booking-entry-table.ts",
+    "db:visit-log-table": "tsx scripts/ensure-tenant-visit-log-table.ts",
+    "db:guest-access-fields": "tsx scripts/ensure-guest-access-fields.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

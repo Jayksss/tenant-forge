@@ -26,6 +26,7 @@ model Tenant {
   forumPosts  ForumPost[]
   auditLogs   AuditLog[]
   bookingEntries BookingEntry[]
+  visitLogs   TenantVisitLog[]
 
   @@map("tenant_master")
 }
@@ -52,6 +53,8 @@ model ForumPost {
   boardId   BigInt   @map("board_id")
   title     String   @db.VarChar(300)
   body      String   @map("content") @db.LongText
+  writerName String? @map("writer_name") @db.VarChar(100)
+  writerMemberEmail String? @map("writer_member_email") @db.VarChar(255)
   useYn     String   @default("Y") @map("use_yn") @db.Char(1)
   createdAt DateTime @default(now()) @map("created_at") @db.DateTime(0)
   updatedAt DateTime @updatedAt @map("updated_at") @db.DateTime(0)
@@ -84,6 +87,7 @@ model BookingEntry {
   slotStart  DateTime @map("slot_start") @db.DateTime(0)
   guestName  String   @map("guest_name") @db.VarChar(100)
   guestPhone String?  @map("guest_phone") @db.VarChar(30)
+  memberEmail String? @map("member_email") @db.VarChar(255)
   teamCount  Int      @default(1) @map("team_count")
   statusCode String   @default("CONFIRMED") @map("status_code") @db.VarChar(20)
   useYn      String   @default("Y") @map("use_yn") @db.Char(1)
@@ -92,5 +96,31 @@ model BookingEntry {
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, slotStart], map: "idx_booking_entry_01")
+  @@index([tenantId, guestPhone], map: "idx_booking_entry_02")
+  @@index([tenantId, memberEmail], map: "idx_booking_entry_03")
   @@map("booking_entry")
+}
+
+/// tenant_visit_log — 공개 사이트 접속 이벤트
+model TenantVisitLog {
+  id           BigInt   @id @default(autoincrement()) @map("visit_id")
+  tenantId     BigInt   @map("tenant_id")
+  sessionKey   String   @map("session_key") @db.VarChar(64)
+  pagePath     String   @map("page_path") @db.VarChar(500)
+  referrerHost String?  @map("referrer_host") @db.VarChar(253)
+  browserCode  String   @map("browser_code") @db.VarChar(32)
+  deviceCode   String   @map("device_code") @db.VarChar(16)
+  osCode       String?  @map("os_code") @db.VarChar(32)
+  ipHash       String?  @map("ip_hash") @db.Char(64)
+  userAgent    String?  @map("user_agent") @db.VarChar(500)
+  useYn        String   @default("Y") @map("use_yn") @db.Char(1)
+  createdAt    DateTime @default(now()) @map("created_at") @db.DateTime(0)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt], map: "idx_tenant_visit_log_01")
+  @@index([tenantId, browserCode, createdAt], map: "idx_tenant_visit_log_02")
+  @@index([tenantId, deviceCode, createdAt], map: "idx_tenant_visit_log_03")
+  @@index([tenantId, sessionKey, createdAt], map: "idx_tenant_visit_log_04")
+  @@map("tenant_visit_log")
 }

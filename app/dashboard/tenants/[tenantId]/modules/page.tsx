@@ -12,28 +12,35 @@ import { SectionCard } from "@/components/ui/section-card";
 import { SaveNotice } from "@/components/ui/save-notice";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Tooltip } from "@/components/ui/tooltip";
+import { TenantAccessSettings } from "@/components/dashboard/tenant-access-settings";
 
 export const dynamic = "force-dynamic";
 
 type Props = {
   params: Promise<{ tenantId: string }>;
-  searchParams: Promise<{ saved?: string }>;
+  searchParams: Promise<{ saved?: string; accessSaved?: string }>;
 };
 
 export default async function TenantModulesPage({ params, searchParams }: Props) {
   const { tenantId } = await params;
-  const { saved } = await searchParams;
+  const { saved, accessSaved } = await searchParams;
   const tenant = await getTenantById(tenantId);
   if (!tenant) notFound();
 
   return (
+    <>
     <SectionCard
       title="사이트 기능"
-      description="게시판·예약·회원 등 사이트에 넣을 기능을 선택합니다. 일부 기능은 회원 기능이 함께 필요합니다."
+      description="게시판·예약·회원 등 사이트에 넣을 기능을 선택합니다."
     >
       <SaveNotice
         show={saved === "1"}
         message="기능 설정이 저장되었습니다."
+        className="mb-4"
+      />
+      <SaveNotice
+        show={accessSaved === "1"}
+        message="비회원·회원 이용 방식이 저장되었습니다."
         className="mb-4"
       />
       <form
@@ -87,5 +94,8 @@ export default async function TenantModulesPage({ params, searchParams }: Props)
         </Tooltip>
       </form>
     </SectionCard>
+
+    <TenantAccessSettings tenant={tenant} />
+  </>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { Fragment } from "react";
 import Link from "next/link";
 import type { Tenant } from "@/lib/tenant-types";
 import {
@@ -61,7 +62,7 @@ function HomeSlidesSection({
 
   if (editMode && innerSort && slidesBlockSelected) {
     return (
-      <div className="space-y-3">
+      <div className="flex flex-col gap-3">
         {slides.map((slide, index) => {
           const sortId = slide.id ?? innerSort.slideItemIds[index] ?? `slide-${index}`;
           const card = (
@@ -83,9 +84,9 @@ function HomeSlidesSection({
             </div>
           );
           return (
-            <div key={sortId}>
+            <Fragment key={sortId}>
               {innerSort.wrapSlideItem(sortId, index, card)}
-            </div>
+            </Fragment>
           );
         })}
       </div>
@@ -308,16 +309,20 @@ export function TenantPublicHome({
   const blocks = sortedHomeBlocks(plan).filter((b) => b.visible || editMode);
 
   return (
-    <div className="space-y-12">
+    <div
+      className={
+        editMode && wrapBlock ? "flex flex-col gap-12" : "space-y-12"
+      }
+    >
       {blocks.map((block) => {
         const content = renderBlockContent(block.type, props);
         const label = BLOCK_LABELS[block.type];
 
         if (editMode && wrapBlock) {
           return (
-            <div key={block.id}>
+            <Fragment key={block.id}>
               {wrapBlock(block.id, label, content)}
-            </div>
+            </Fragment>
           );
         }
 

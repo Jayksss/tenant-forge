@@ -79,6 +79,9 @@ export async function saveBookingScheduleAction(
       formData.get("blockedDatesJson"),
       [],
     ),
+    breakTimeEnabled: formData.get("breakTimeEnabled") === "on",
+    breakTimeStart: String(formData.get("breakTimeStart") ?? "15:00"),
+    breakTimeEnd: String(formData.get("breakTimeEnd") ?? "17:00"),
   });
 
   const plan = {

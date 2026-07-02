@@ -1,8 +1,11 @@
 "use client";
 
-import { useSortable } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
+import {
+  defaultAnimateLayoutChanges,
+  useSortable,
+} from "@dnd-kit/sortable";
 import { GripVertical } from "lucide-react";
+import { SORTABLE_TRANSITION, sortableStyle } from "@/lib/sortable-motion";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -20,20 +23,20 @@ export function SortableInnerItem({ id, label, children, className }: Props) {
     transform,
     transition,
     isDragging,
-  } = useSortable({ id });
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-  };
+  } = useSortable({
+    id,
+    transition: SORTABLE_TRANSITION,
+    animateLayoutChanges: defaultAnimateLayoutChanges,
+  });
 
   return (
     <div
       ref={setNodeRef}
-      style={style}
+      style={sortableStyle(transform, transition, isDragging)}
       className={cn(
-        "relative rounded-lg bg-background ring-2 ring-primary/30 ring-offset-2 ring-offset-background transition-all",
-        isDragging && "z-10 opacity-90 shadow-lg",
+        "relative rounded-lg bg-background ring-2 ring-primary/30 ring-offset-2 ring-offset-background",
+        isDragging && "z-0 shadow-none",
+        !isDragging && "shadow-sm",
         className,
       )}
     >

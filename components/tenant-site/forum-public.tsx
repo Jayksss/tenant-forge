@@ -1,8 +1,21 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ChevronRight } from "lucide-react";
-import { getForumPost, listForumPosts } from "@/lib/forum";
+import {
+  getForumPost,
+  listForumPostsPaginated,
+  parseForumPage,
+} from "@/lib/forum";
+import {
+  canComposeForumPost,
+  canPostForumAsGuest,
+  canPostForumAsMember,
+  getAccessSettings,
+} from "@/lib/access-settings";
+import { getTenantMemberSession } from "@/lib/tenant-member-session";
 import type { Tenant } from "@/lib/tenant-types";
+import { ForumComposeForm } from "@/components/tenant-site/forum-compose-form";
+import { cn } from "@/lib/utils";
 
 function formatPostDate(iso: string): string {
   return new Date(iso).toLocaleDateString("ko-KR", {
@@ -37,9 +50,134 @@ function ForumPageHeader({
   );
 }
 
-export async function ForumPublic({ tenant }: { tenant: Tenant }) {
-  const posts = await listForumPosts(tenant.id);
+function ForumPagination({
+  basePath,
+  page,
+  totalPages,
+  total,
+}: {
+  basePath: string;
+  page: number;
+  totalPages: number;
+  total: number;
+}) {
+  if (totalPages <= 1) return null;
+
+  const windowSize = 5;
+  let start = Math.max(1, page - Math.floor(windowSize / 2));
+  const end = Math.min(totalPages, start + windowSize - 1);
+  start = Math.max(1, end - windowSize + 1);
+
+  const pages: number[] = [];
+  for (let i = start; i <= end; i++) pages.push(i);
+
+  const href = (p: number) => (p === 1 ? basePath : `${basePath}?page=${p}`);
+
+  return (
+    <nav
+      className="flex flex-wrap items-center justify-center gap-1.5 pt-2"
+      aria-label="게시판 페이지"
+    >
+      {page > 1 ? (
+        <Link
+          href={href(page - 1)}
+          className="rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800/50"
+        >
+          이전
+        </Link>
+      ) : (
+        <span className="rounded-lg border border-transparent px-3 py-1.5 text-sm text-zinc-400">
+          이전
+        </span>
+      )}
+
+      {start > 1 ? (
+        <>
+          <Link
+            href={href(1)}
+            className="min-w-9 rounded-lg border border-zinc-200 px-2 py-1.5 text-center text-sm hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800/50"
+          >
+            1
+          </Link>
+          {start > 2 ? (
+            <span className="px-1 text-sm text-zinc-400">…</span>
+          ) : null}
+        </>
+      ) : null}
+
+      {pages.map((p) => (
+        <Link
+          key={p}
+          href={href(p)}
+          aria-current={p === page ? "page" : undefined}
+          className={cn(
+            "min-w-9 rounded-lg border px-2 py-1.5 text-center text-sm",
+            p === page
+              ? "border-emerald-600 bg-emerald-600 font-semibold text-white"
+              : "border-zinc-200 text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800/50",
+          )}
+        >
+          {p}
+        </Link>
+      ))}
+
+      {end < totalPages ? (
+        <>
+          {end < totalPages - 1 ? (
+            <span className="px-1 text-sm text-zinc-400">…</span>
+          ) : null}
+          <Link
+            href={href(totalPages)}
+            className="min-w-9 rounded-lg border border-zinc-200 px-2 py-1.5 text-center text-sm hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800/50"
+          >
+            {totalPages}
+          </Link>
+        </>
+      ) : null}
+
+      {page < totalPages ? (
+        <Link
+          href={href(page + 1)}
+          className="rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800/50"
+        >
+          다음
+        </Link>
+      ) : (
+        <span className="rounded-lg border border-transparent px-3 py-1.5 text-sm text-zinc-400">
+          다음
+        </span>
+      )}
+
+      <p className="w-full text-center text-xs text-zinc-500 dark:text-zinc-400">
+        전체 {total.toLocaleString("ko-KR")}건 · {page}/{totalPages}페이지
+      </p>
+    </nav>
+  );
+}
+
+export async function ForumPublic({
+  tenant,
+  page = 1,
+}: {
+  tenant: Tenant;
+  page?: number;
+}) {
+  const requestedPage = parseForumPage(String(page));
   const basePath = `/t/${tenant.slug}/forum`;
+
+  const { posts, page: currentPage, totalPages, total } =
+    await listForumPostsPaginated(tenant.id, requestedPage);
+
+  if (total > 0 && requestedPage > totalPages) {
+    redirect(`${basePath}?page=${totalPages}`);
+  }
+  if (requestedPage > 1 && total === 0) {
+    redirect(basePath);
+  }
+
+  const access = getAccessSettings(tenant);
+  const session = await getTenantMemberSession(tenant.slug);
+  const canCompose = canComposeForumPost(access, session);
 
   return (
     <section className="space-y-8">
@@ -49,37 +187,54 @@ export async function ForumPublic({ tenant }: { tenant: Tenant }) {
         backLabel="← 홈으로"
       />
 
+      {canCompose ? (
+        <ForumComposeForm
+          tenant={tenant}
+          session={session}
+          guestAllowed={canPostForumAsGuest(access)}
+          memberAllowed={canPostForumAsMember(access)}
+        />
+      ) : null}
+
       {posts.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-zinc-300 px-6 py-10 text-center text-sm text-zinc-500 dark:border-zinc-700">
           등록된 글이 없습니다.
         </p>
       ) : (
-        <ul className="divide-y divide-zinc-200 overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900/40">
-          {posts.map((row) => (
-            <li key={row.id}>
-              <Link
-                href={`${basePath}/${row.id}`}
-                className="flex items-center gap-4 px-5 py-4 transition hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium text-zinc-900 dark:text-zinc-100">
-                    {row.title}
-                  </p>
-                </div>
-                <time
-                  dateTime={row.createdAt}
-                  className="shrink-0 text-xs text-zinc-500 dark:text-zinc-400"
+        <>
+          <ul className="divide-y divide-zinc-200 overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900/40">
+            {posts.map((row) => (
+              <li key={row.id}>
+                <Link
+                  href={`${basePath}/${row.id}`}
+                  className="flex items-center gap-4 px-5 py-4 transition hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
                 >
-                  {formatPostDate(row.createdAt)}
-                </time>
-                <ChevronRight
-                  className="size-4 shrink-0 text-zinc-400 dark:text-zinc-500"
-                  aria-hidden
-                />
-              </Link>
-            </li>
-          ))}
-        </ul>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium text-zinc-900 dark:text-zinc-100">
+                      {row.title}
+                    </p>
+                  </div>
+                  <time
+                    dateTime={row.createdAt}
+                    className="shrink-0 text-xs text-zinc-500 dark:text-zinc-400"
+                  >
+                    {formatPostDate(row.createdAt)}
+                  </time>
+                  <ChevronRight
+                    className="size-4 shrink-0 text-zinc-400 dark:text-zinc-500"
+                    aria-hidden
+                  />
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <ForumPagination
+            basePath={basePath}
+            page={currentPage}
+            totalPages={totalPages}
+            total={total}
+          />
+        </>
       )}
     </section>
   );
@@ -105,8 +260,8 @@ export async function ForumPublicDetail({
         backLabel="← 목록으로"
       />
 
-      <article className="rounded-2xl border border-zinc-200 bg-white p-6 sm:p-8 dark:border-zinc-800 dark:bg-zinc-900/40">
-        <header className="border-b border-zinc-100 pb-5 dark:border-zinc-800">
+      <article className="flex flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900/40">
+        <header className="shrink-0 border-b border-zinc-100 px-6 py-5 sm:px-8 dark:border-zinc-800">
           <h2 className="text-xl font-semibold text-zinc-900 dark:text-zinc-50">
             {post.title}
           </h2>
@@ -115,10 +270,14 @@ export async function ForumPublicDetail({
             className="mt-2 block text-sm text-zinc-500 dark:text-zinc-400"
           >
             {formatPostDate(post.createdAt)}
+            {post.writerName ? ` · ${post.writerName}` : ""}
+            {post.writerMemberEmail ? ` · ${post.writerMemberEmail}` : ""}
           </time>
         </header>
-        <div className="whitespace-pre-wrap pt-6 text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
-          {post.body}
+        <div className="h-[min(480px,55vh)] overflow-y-auto px-6 py-6 sm:px-8">
+          <div className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
+            {post.body}
+          </div>
         </div>
       </article>
     </section>

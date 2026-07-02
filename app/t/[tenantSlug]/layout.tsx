@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { getTenantBySlug } from "@/lib/tenant-store";
 import { navPages } from "@/lib/site-plan";
 import { TenantPreviewBanner } from "@/components/tenant-site/tenant-preview-banner";
+import { TenantAnalyticsBeacon } from "@/components/tenant-site/tenant-analytics-beacon";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -37,6 +38,10 @@ export default async function TenantSiteLayout({
           tenantSlug={tenant.slug}
           status={tenant.status}
         />
+      </Suspense>
+
+      <Suspense fallback={null}>
+        <TenantAnalyticsBeacon tenantSlug={tenant.slug} />
       </Suspense>
 
       <header className="sticky top-0 z-10 border-b border-border bg-card/90 backdrop-blur-md">
@@ -80,7 +85,7 @@ export default async function TenantSiteLayout({
         {children}
       </main>
 
-      <footer className="mt-auto border-t border-border bg-card py-10">
+      <footer className="mt-auto border-t border-border bg-card py-8">
         <section className="mx-auto flex max-w-5xl flex-col gap-2 px-4 text-center text-sm text-muted-foreground sm:text-left">
           <p className="font-medium text-foreground">{tenant.name}</p>
           <p className="text-xs">문의 · 예약은 상단 메뉴를 이용해 주세요.</p>

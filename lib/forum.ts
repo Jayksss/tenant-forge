@@ -7,6 +7,8 @@ function mapPost(row: {
   tenantId: bigint;
   title: string;
   body: string;
+  writerName?: string | null;
+  writerMemberEmail?: string | null;
   createdAt: Date;
 }): ForumPost {
   return {
@@ -14,6 +16,8 @@ function mapPost(row: {
     tenantId: formatDbId(row.tenantId),
     title: row.title,
     body: row.body,
+    writerName: row.writerName ?? null,
+    writerMemberEmail: row.writerMemberEmail ?? null,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -41,6 +45,22 @@ async function getDefaultBoardId(tx: DbTx, tenantId: bigint): Promise<bigint> {
     throw new Error("Failed to resolve default board");
   }
 }
+export const FORUM_PAGE_SIZE = 10;
+
+export type ForumPostListResult = {
+  posts: ForumPost[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+};
+
+export function parseForumPage(raw: string | undefined): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 1) return 1;
+  return Math.floor(n);
+}
+
 export async function listForumPosts(tenantId: string): Promise<ForumPost[]> {
   const tid = parseDbId(tenantId);
   if (tid == null) return [];
@@ -50,6 +70,44 @@ export async function listForumPosts(tenantId: string): Promise<ForumPost[]> {
     orderBy: { createdAt: "desc" },
   });
   return rows.map(mapPost);
+}
+
+export async function listForumPostsPaginated(
+  tenantId: string,
+  page = 1,
+  pageSize = FORUM_PAGE_SIZE,
+): Promise<ForumPostListResult> {
+  const tid = parseDbId(tenantId);
+  if (tid == null) {
+    return { posts: [], total: 0, page: 1, pageSize, totalPages: 0 };
+  }
+
+  const safePage = Math.max(1, Math.floor(page) || 1);
+  const take = Math.min(Math.max(1, pageSize), 100);
+
+  const total = await prisma.forumPost.count({
+    where: { tenantId: tid, useYn: "Y" },
+  });
+
+  const totalPages = total === 0 ? 0 : Math.ceil(total / take);
+  const currentPage =
+    totalPages === 0 ? 1 : Math.min(safePage, totalPages);
+  const skip = (currentPage - 1) * take;
+
+  const rows = await prisma.forumPost.findMany({
+    where: { tenantId: tid, useYn: "Y" },
+    orderBy: { createdAt: "desc" },
+    skip,
+    take,
+  });
+
+  return {
+    posts: rows.map(mapPost),
+    total,
+    page: currentPage,
+    pageSize: take,
+    totalPages,
+  };
 }
 
 export async function getForumPost(
@@ -70,6 +128,7 @@ export async function createForumPost(
   tenantId: string,
   title: string,
   body: string,
+  writer?: { name?: string; memberEmail?: string },
 ): Promise<ForumPost> {
   const tid = parseDbId(tenantId);
   if (tid == null) throw new Error("Invalid tenant id");
@@ -82,6 +141,8 @@ export async function createForumPost(
         boardId,
         title: title.trim(),
         body: body.trim(),
+        writerName: writer?.name?.trim().slice(0, 100) || null,
+        writerMemberEmail: writer?.memberEmail?.trim().toLowerCase().slice(0, 255) || null,
       },
     });
   });

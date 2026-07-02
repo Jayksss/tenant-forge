@@ -1,8 +1,10 @@
 import { prisma } from "./db";
 import { formatDbId, parseDbId } from "./db-id";
 import type { DbTx } from "./prisma-types";
+import { isValidLookupPhone, normalizePhone, phonesMatch } from "./phone";
 import {
   buildSlotAvailability,
+  formatDateYmd,
   formatTime24,
   generateTimeSlotStarts,
   isDateBlocked,
@@ -36,6 +38,7 @@ export type BookingEntryRecord = {
   slotStart: string;
   guestName: string;
   guestPhone: string | null;
+  memberEmail: string | null;
   teamCount: number;
   createdAt: string;
 };
@@ -46,6 +49,7 @@ function mapEntry(row: {
   slotStart: Date;
   guestName: string;
   guestPhone: string | null;
+  memberEmail?: string | null;
   teamCount: number;
   createdAt: Date;
 }): BookingEntryRecord {
@@ -55,6 +59,7 @@ function mapEntry(row: {
     slotStart: row.slotStart.toISOString(),
     guestName: row.guestName,
     guestPhone: row.guestPhone,
+    memberEmail: row.memberEmail ?? null,
     teamCount: row.teamCount,
     createdAt: row.createdAt.toISOString(),
   };
@@ -140,20 +145,168 @@ export async function listBookingEntries(
   return rows.map(mapEntry);
 }
 
+export const ADMIN_BOOKING_PAGE_SIZE = 5;
+
+export type BookingEntryListResult = {
+  entries: BookingEntryRecord[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+};
+
+export function parseBookingAdminPage(raw: string | undefined): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 1) return 1;
+  return Math.floor(n);
+}
+
+export async function listBookingEntriesPaginated(
+  tenantId: string,
+  opts?: { page?: number; pageSize?: number; dateYmd?: string | null },
+): Promise<BookingEntryListResult> {
+  const tid = parseDbId(tenantId);
+  const pageSize = Math.min(Math.max(1, opts?.pageSize ?? ADMIN_BOOKING_PAGE_SIZE), 50);
+  if (tid == null) {
+    return { entries: [], total: 0, page: 1, pageSize, totalPages: 0 };
+  }
+
+  const safePage = Math.max(1, Math.floor(opts?.page ?? 1) || 1);
+  const dateYmd = opts?.dateYmd?.trim();
+
+  let slotStartFilter: { gte: Date; lte: Date } | undefined;
+  if (dateYmd && /^\d{4}-\d{2}-\d{2}$/.test(dateYmd)) {
+    const dayStart = slotStartToDate(dateYmd, "00:00");
+    const dayEnd = slotStartToDate(dateYmd, "23:59");
+    if (dayStart && dayEnd) {
+      dayEnd.setHours(23, 59, 59, 999);
+      slotStartFilter = { gte: dayStart, lte: dayEnd };
+    }
+  }
+
+  const where = {
+    tenantId: tid,
+    useYn: "Y" as const,
+    ...(slotStartFilter ? { slotStart: slotStartFilter } : {}),
+  };
+
+  const total = await prisma.bookingEntry.count({ where });
+  const totalPages = total === 0 ? 0 : Math.ceil(total / pageSize);
+  const page = totalPages === 0 ? 1 : Math.min(safePage, totalPages);
+  const skip = (page - 1) * pageSize;
+
+  const rows = await prisma.bookingEntry.findMany({
+    where,
+    orderBy: { slotStart: "desc" },
+    skip,
+    take: pageSize,
+  });
+
+  return {
+    entries: rows.map(mapEntry),
+    total,
+    page,
+    pageSize,
+    totalPages,
+  };
+}
+
+/** 달력 표시용 — 해당 월 날짜별 예약 건수 */
+export async function getBookingCountsByDateInMonth(
+  tenantId: string,
+  year: number,
+  month: number,
+): Promise<Record<string, number>> {
+  const tid = parseDbId(tenantId);
+  if (tid == null) return {};
+
+  const monthStart = new Date(year, month, 1, 0, 0, 0, 0);
+  const monthEnd = new Date(year, month + 1, 0, 23, 59, 59, 999);
+
+  const rows = await prisma.bookingEntry.findMany({
+    where: {
+      tenantId: tid,
+      useYn: "Y",
+      slotStart: { gte: monthStart, lte: monthEnd },
+    },
+    select: { slotStart: true },
+  });
+
+  const counts: Record<string, number> = {};
+  for (const row of rows) {
+    const ymd = formatDateYmd(row.slotStart);
+    counts[ymd] = (counts[ymd] ?? 0) + 1;
+  }
+  return counts;
+}
+
+export async function lookupGuestBookingsByPhone(
+  tenantId: string,
+  guestPhone: string,
+  limit = 30,
+): Promise<BookingEntryRecord[]> {
+  const tid = parseDbId(tenantId);
+  if (tid == null || !isValidLookupPhone(guestPhone)) return [];
+
+  const digits = normalizePhone(guestPhone);
+  const rows = await prisma.bookingEntry.findMany({
+    where: {
+      tenantId: tid,
+      useYn: "Y",
+      guestPhone: { not: null },
+    },
+    orderBy: { slotStart: "desc" },
+    take: 200,
+  });
+
+  return rows
+    .filter((row) => row.guestPhone && phonesMatch(row.guestPhone, digits))
+    .slice(0, limit)
+    .map(mapEntry);
+}
+
+export async function listBookingsByMemberEmail(
+  tenantId: string,
+  memberEmail: string,
+  limit = 30,
+): Promise<BookingEntryRecord[]> {
+  const tid = parseDbId(tenantId);
+  const email = memberEmail.trim().toLowerCase();
+  if (tid == null || !email) return [];
+
+  const rows = await prisma.bookingEntry.findMany({
+    where: {
+      tenantId: tid,
+      useYn: "Y",
+      memberEmail: email,
+    },
+    orderBy: { slotStart: "desc" },
+    take: limit,
+  });
+  return rows.map(mapEntry);
+}
+
 export async function createBookingEntry(input: {
   tenantId: string;
   dateYmd: string;
   time: string;
   guestName: string;
   guestPhone?: string;
+  memberEmail?: string;
   teamCount?: number;
   settings: BookingScheduleSettings;
+  requireGuestPhone?: boolean;
 }): Promise<{ ok: true; entry: BookingEntryRecord } | { ok: false; error: string }> {
   const tid = parseDbId(input.tenantId);
   if (tid == null) return { ok: false, error: "잘못된 사이트입니다." };
 
   const name = input.guestName.trim();
   if (!name) return { ok: false, error: "이름을 입력해 주세요." };
+
+  const phoneRaw = input.guestPhone?.trim() ?? "";
+  if (input.requireGuestPhone && !isValidLookupPhone(phoneRaw)) {
+    return { ok: false, error: "예약 확인을 위해 연락처를 입력해 주세요." };
+  }
 
   const slotStart = slotStartToDate(input.dateYmd, input.time);
   if (!slotStart) return { ok: false, error: "날짜·시간이 올바르지 않습니다." };
@@ -196,7 +349,8 @@ export async function createBookingEntry(input: {
           tenantId: tid,
           slotStart,
           guestName: name.slice(0, 100),
-          guestPhone: input.guestPhone?.trim().slice(0, 30) || null,
+          guestPhone: phoneRaw ? phoneRaw.slice(0, 30) : null,
+          memberEmail: input.memberEmail?.trim().toLowerCase().slice(0, 255) || null,
           teamCount,
         },
       });

@@ -37,6 +37,13 @@ export function buildTenantHubTabs(
       match: (p) => p.startsWith(`${base}/preview`),
     },
     {
+      id: "analytics",
+      label: "접속 통계",
+      hint: "방문자 수, 브라우저, PC·모바일 통계를 확인합니다.",
+      href: `${base}/analytics`,
+      match: (p) => p.startsWith(`${base}/analytics`),
+    },
+    {
       id: "modules",
       label: "기능",
       hint: "게시판·회원·예약 등 사이트에 넣을 기능을 선택합니다.",

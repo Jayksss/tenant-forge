@@ -34,7 +34,7 @@ export const MODULE_DESCRIPTIONS: Record<ModuleId, string> = {
   forum: "방문자가 글을 읽고 쓸 수 있는 게시판",
   members: "회원 가입·로그인 (데모)",
   payments: "상품 결제·구독 (준비 중)",
-  booking: "날짜·시간 예약",
+  booking: "날짜·시간 예약 (비회원·회원 설정 가능)",
   cms: "추가 페이지·콘텐츠 관리 (준비 중)",
   rbac: "역할별 접근 권한 (준비 중)",
   notifications: "이메일·앱 알림 (준비 중)",
@@ -46,7 +46,6 @@ export const MODULE_DESCRIPTIONS: Record<ModuleId, string> = {
 /** 켤 때 함께 켜지는 의존 모듈 */
 export const MODULE_REQUIRES: Partial<Record<ModuleId, ModuleId[]>> = {
   payments: ["members"],
-  booking: ["members"],
   rbac: ["members"],
   notifications: ["members"],
 };

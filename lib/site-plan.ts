@@ -5,6 +5,13 @@ import {
   normalizeBookingSettings,
   type BookingScheduleSettings,
 } from "./booking-settings";
+import {
+  normalizeAccessSettings,
+  type SiteAccessSettings,
+} from "./access-settings";
+
+export type { SiteAccessSettings } from "./access-settings";
+export type { GuestMemberMode, ForumPostMode } from "./access-settings";
 
 export type SitePageType = "home" | "module" | "custom";
 
@@ -68,6 +75,8 @@ export type SitePlan = {
   pages: SitePage[];
   /** 예약 일정·영업시간 설정 */
   booking?: BookingScheduleSettings;
+  /** 비회원·회원 이용 방식 */
+  access?: SiteAccessSettings;
 };
 
 export function defaultHomeBlocks(): HomeBlock[] {
@@ -324,6 +333,9 @@ export function parseSitePlanJson(
       booking: normalizeBookingSettings(
         (raw as { booking?: unknown }).booking,
       ),
+      access: normalizeAccessSettings(
+        (raw as { access?: unknown }).access,
+      ),
     };
   } catch {
     return fallback;
@@ -358,6 +370,7 @@ export function syncSitePlanModules(plan: SitePlan, tenant: Tenant): SitePlan {
         : defaultHomeBlocks(),
     },
     booking: plan.booking ?? normalizeBookingSettings(undefined),
+    access: plan.access ?? normalizeAccessSettings(undefined),
     pages,
   };
 }

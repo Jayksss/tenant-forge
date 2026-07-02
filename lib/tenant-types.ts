@@ -21,5 +21,7 @@ export type ForumPost = {
   tenantId: string;
   title: string;
   body: string;
+  writerName: string | null;
+  writerMemberEmail: string | null;
   createdAt: string;
 };

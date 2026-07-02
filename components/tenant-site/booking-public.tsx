@@ -6,15 +6,33 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { BookingScheduleSettings, BookingSlotAvailability } from "@/lib/booking-settings";
 import { formatDateYmd, isDateBlocked } from "@/lib/booking-settings";
 import { isKoreanPublicHoliday, publicHolidayLabel } from "@/lib/korean-holidays";
+import type { SiteAccessSettings } from "@/lib/site-plan";
+import {
+  allowsGuestBooking,
+  allowsMemberBooking,
+  canBookOnPortal,
+  canLookupGuestBookings,
+} from "@/lib/access-settings";
+import type { BookingEntryRecord } from "@/lib/booking";
+import type { TenantMemberSession } from "@/lib/tenant-member-session";
 import type { Tenant } from "@/lib/tenant-types";
 import { submitBookingAction } from "@/app/t/[tenantSlug]/booking/actions";
+import {
+  BookingLookupPanel,
+} from "@/components/tenant-site/booking-lookup";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+
 type Props = {
   tenant: Tenant;
   settings: BookingScheduleSettings;
+  access: SiteAccessSettings;
+  memberSession: TenantMemberSession | null;
+  memberBookings: BookingEntryRecord[];
 };
+
+type TabId = "book" | "lookup";
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 const MONTH_OPTIONS = Array.from({ length: 12 }, (_, i) => i);
@@ -106,7 +124,20 @@ function SlotLoading() {
   );
 }
 
-export function BookingPublic({ tenant, settings }: Props) {
+export function BookingPublic({
+  tenant,
+  settings,
+  access,
+  memberSession,
+  memberBookings,
+}: Props) {
+  const guestAllowed = allowsGuestBooking(access);
+  const memberAllowed = allowsMemberBooking(access);
+  const canBook = canBookOnPortal(access, memberSession);
+  const showLookup = canLookupGuestBookings(access);
+  const phoneRequired = guestAllowed && access.booking !== "members";
+
+  const [tab, setTab] = useState<TabId>("book");
   const today = useMemo(() => new Date(), []);
   const [viewYear, setViewYear] = useState(today.getFullYear());
   const [viewMonth, setViewMonth] = useState(today.getMonth());
@@ -290,6 +321,12 @@ export function BookingPublic({ tenant, settings }: Props) {
     !loadingSlots &&
     loadedDateYmd === selectedDateYmd;
 
+  const membersOnlyBlocked = access.booking === "members" && !memberSession;
+  const showMemberLookup = memberAllowed && !!memberSession;
+  const showGuestLookup = showLookup && !memberSession;
+  const showLookupTab = showMemberLookup || showGuestLookup;
+  const isLookupView = tab === "lookup" && showLookupTab;
+
   return (
     <div className="space-y-8">
       <div>
@@ -301,7 +338,10 @@ export function BookingPublic({ tenant, settings }: Props) {
         </Link>
         <h1 className="mt-4 text-2xl font-semibold">예약</h1>
         <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-          날짜를 고른 뒤 가능한 시간을 선택해 주세요. 영업시간{" "}
+          {canBook
+            ? "날짜를 고른 뒤 가능한 시간을 선택해 주세요."
+            : "예약하려면 회원 로그인이 필요합니다."}{" "}
+          영업시간{" "}
           <span className="font-medium text-zinc-800 dark:text-zinc-200">
             {settings.openTime} ~ {settings.closeTime}
           </span>
@@ -310,6 +350,61 @@ export function BookingPublic({ tenant, settings }: Props) {
         </p>
       </div>
 
+      {(showLookupTab || canBook) && !membersOnlyBlocked ? (
+        <div className="flex gap-1 rounded-xl border border-zinc-200 bg-zinc-50 p-1 dark:border-zinc-800 dark:bg-zinc-900/50">
+          {canBook ? (
+            <button
+              type="button"
+              onClick={() => setTab("book")}
+              className={cn(
+                "flex-1 rounded-lg px-3 py-2 text-sm font-medium transition",
+                tab === "book"
+                  ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-800 dark:text-zinc-100"
+                  : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200",
+              )}
+            >
+              예약하기
+            </button>
+          ) : null}
+          {showLookupTab ? (
+            <button
+              type="button"
+              onClick={() => setTab("lookup")}
+              className={cn(
+                "flex-1 rounded-lg px-3 py-2 text-sm font-medium transition",
+                tab === "lookup"
+                  ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-800 dark:text-zinc-100"
+                  : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200",
+              )}
+            >
+              예약 확인
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {membersOnlyBlocked ? (
+        <section className="rounded-2xl border border-zinc-200 bg-white p-6 text-center dark:border-zinc-800 dark:bg-zinc-900/40">
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+            이 사이트는 회원만 예약할 수 있습니다.
+          </p>
+          <Link
+            href={`/t/${tenant.slug}/members`}
+            className="mt-4 inline-flex rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
+          >
+            로그인하기
+          </Link>
+        </section>
+      ) : isLookupView ? (
+        <section className="mx-auto w-full max-w-2xl rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 lg:max-w-3xl dark:border-zinc-800 dark:bg-zinc-900/40">
+          <BookingLookupPanel
+            tenant={tenant}
+            memberSession={memberSession}
+            memberBookings={memberBookings}
+            guestLookup={showGuestLookup}
+          />
+        </section>
+      ) : canBook && tab === "book" ? (
       <section className="mx-auto w-full max-w-2xl space-y-0 rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 lg:max-w-3xl dark:border-zinc-800 dark:bg-zinc-900/40">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
@@ -366,12 +461,12 @@ export function BookingPublic({ tenant, settings }: Props) {
           </div>
         </div>
 
-        <div className="mt-4 grid grid-cols-7 gap-1 text-center text-xs font-semibold">
+        <div className="mt-3 grid grid-cols-7 gap-0.5 text-center text-xs font-semibold">
           {WEEKDAYS.map((d, idx) => (
             <div
               key={d}
               className={cn(
-                "py-2",
+                "py-1",
                 idx === 0 && "text-red-600 dark:text-red-400",
                 idx === 6 && "text-blue-600 dark:text-blue-400",
                 idx !== 0 && idx !== 6 && "text-zinc-500 dark:text-zinc-400",
@@ -382,7 +477,7 @@ export function BookingPublic({ tenant, settings }: Props) {
           ))}
         </div>
 
-        <div className="mt-1 flex flex-wrap gap-3 text-[10px] text-zinc-500 dark:text-zinc-400">
+        <div className="mt-1.5 flex flex-wrap gap-3 text-[10px] text-zinc-500 dark:text-zinc-400">
           <span className="inline-flex items-center gap-1.5">
             <span
               className="size-2 shrink-0 rounded-full bg-red-600 dark:bg-red-400"
@@ -399,10 +494,10 @@ export function BookingPublic({ tenant, settings }: Props) {
           </span>
         </div>
 
-        <div className="mt-2 grid grid-cols-7 gap-1">
+        <div className="mt-1.5 grid grid-cols-7 gap-0.5">
           {calendarCells.map((date, i) => {
             if (!date) {
-              return <div key={`empty-${i}`} className="aspect-square" />;
+              return <div key={`empty-${i}`} className="h-10" />;
             }
             const past = isPastDate(date);
             const ymd = formatDateYmd(date);
@@ -418,7 +513,7 @@ export function BookingPublic({ tenant, settings }: Props) {
                 disabled={disabled}
                 onClick={() => selectDate(date)}
                 className={cn(
-                  "aspect-square rounded-lg text-sm transition",
+                  "flex h-10 items-center justify-center rounded-md text-sm transition",
                   calendarDayClasses({
                     date,
                     disabled,
@@ -457,8 +552,8 @@ export function BookingPublic({ tenant, settings }: Props) {
                   ) : null}
                 </div>
                 <p className="mt-1 text-xs text-zinc-500">
-                  가능한 시간을 선택해 주세요. 지난 시간·마감·예약 불가 시간은 선택할
-                  수 없습니다.
+                  가능한 시간을 선택해 주세요. 지난 시간·마감·브레이크타임·예약 불가 시간은
+                  선택할 수 없습니다.
                 </p>
               </div>
 
@@ -512,7 +607,7 @@ export function BookingPublic({ tenant, settings }: Props) {
                           )}
                           {slot.isBlocked && !slot.isPast && (
                             <span className="mt-0.5 block text-[10px] font-normal">
-                              예약 불가
+                              {slot.blockedLabel ?? "예약 불가"}
                             </span>
                           )}
                           {!slot.isPast && !slot.isBlocked && slot.isFull && (
@@ -551,12 +646,13 @@ export function BookingPublic({ tenant, settings }: Props) {
                     />
                   </FormField>
                   <FormField
-                    label="연락처 (선택)"
+                    label={phoneRequired ? "연락처 (예약 확인용)" : "연락처 (선택)"}
                     htmlFor="booking-guest-phone"
                     className="gap-3"
                   >
                     <Input
                       id="booking-guest-phone"
+                      required={phoneRequired}
                       value={guestPhone}
                       onChange={(e) => setGuestPhone(e.target.value)}
                       placeholder="010-0000-0000"
@@ -586,6 +682,7 @@ export function BookingPublic({ tenant, settings }: Props) {
           )}
         </div>
       </section>
+      ) : null}
     </div>
   );
 }

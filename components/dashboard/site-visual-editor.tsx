@@ -1,25 +1,29 @@
 "use client";
 
-import { useCallback, useMemo, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   DndContext,
+  DragOverlay,
   closestCenter,
+  defaultDropAnimation,
   KeyboardSensor,
   PointerSensor,
   useSensor,
   useSensors,
+  type DragCancelEvent,
   type DragEndEvent,
+  type DragStartEvent,
 } from "@dnd-kit/core";
 import {
   SortableContext,
+  defaultAnimateLayoutChanges,
   sortableKeyboardCoordinates,
   useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
-import { GripVertical, Trash2 } from "lucide-react";
+import { Eye, EyeOff, GripVertical } from "lucide-react";
 import type { Tenant } from "@/lib/tenant-types";
 import {
   reorderHomeBlocks,
@@ -37,6 +41,7 @@ import { TenantPublicHome, HOME_BLOCK_LABELS } from "@/components/tenant-site/te
 import { SortableInnerItem } from "@/components/dashboard/sortable-inner-item";
 import { saveSitePlanEditorAction } from "@/app/dashboard/tenants/[tenantId]/editor/actions";
 import { Tooltip } from "@/components/ui/tooltip";
+import { SORTABLE_TRANSITION, sortableStyle } from "@/lib/sortable-motion";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -50,7 +55,7 @@ function SortableBlockShell({
   selected,
   hidden,
   onSelect,
-  onDelete,
+  onToggleVisibility,
   innerSortable,
   children,
 }: {
@@ -59,7 +64,7 @@ function SortableBlockShell({
   selected: boolean;
   hidden?: boolean;
   onSelect: () => void;
-  onDelete: () => void;
+  onToggleVisibility: () => void;
   innerSortable?: {
     itemIds: string[];
   };
@@ -72,24 +77,25 @@ function SortableBlockShell({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id });
+  } = useSortable({
+    id,
+    transition: SORTABLE_TRANSITION,
+    animateLayoutChanges: defaultAnimateLayoutChanges,
+  });
 
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-  };
+  const style = sortableStyle(transform, transition, isDragging);
 
   return (
     <div
       ref={setNodeRef}
       style={style}
       className={cn(
-        "relative rounded-xl transition-all duration-200",
+        "relative rounded-xl",
         selected
           ? "z-[1] bg-primary/8 shadow-lg shadow-primary/15 ring-[3px] ring-primary ring-offset-2 ring-offset-background"
           : "ring-2 ring-transparent ring-offset-2 ring-offset-background hover:bg-muted/40 hover:ring-border",
-        isDragging && "z-10 opacity-90 shadow-xl",
-        hidden && !selected && "opacity-60",
+        isDragging && "z-0 shadow-none",
+        hidden && !selected && "ring-border",
       )}
       onClick={onSelect}
       onKeyDown={(e) => {
@@ -98,7 +104,7 @@ function SortableBlockShell({
       role="button"
       tabIndex={0}
       aria-pressed={selected}
-      aria-label={`${label} 영역${selected ? " (선택됨)" : ""}`}
+      aria-label={`${label} 영역${hidden ? " (숨김)" : ""}${selected ? " (선택됨)" : ""}`}
     >
       {selected ? (
         <div
@@ -124,18 +130,33 @@ function SortableBlockShell({
             순서 바꾸기
           </button>
         </Tooltip>
-        <Tooltip content="이 영역을 숨깁니다. 저장해야 사이트에 반영됩니다.">
+        <Tooltip
+          content={
+            hidden
+              ? "숨겨 둔 영역을 다시 공개 사이트에 노출합니다. 저장해야 반영됩니다."
+              : "이 영역을 숨깁니다. 저장해야 사이트에 반영됩니다."
+          }
+        >
           <button
             type="button"
-            className="inline-flex items-center gap-1 rounded-lg bg-red-600 px-2.5 py-1.5 text-xs font-semibold text-white shadow-md ring-2 ring-red-400/40 hover:bg-red-500"
-            aria-label={`${label} 영역 숨기기`}
+            className={cn(
+              "inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-white shadow-md ring-2 transition",
+              hidden
+                ? "bg-primary ring-primary/40 hover:bg-primary/90"
+                : "bg-red-600 ring-red-400/40 hover:bg-red-500",
+            )}
+            aria-label={hidden ? `${label} 영역 노출하기` : `${label} 영역 숨기기`}
             onClick={(e) => {
               e.stopPropagation();
-              onDelete();
+              onToggleVisibility();
             }}
           >
-            <Trash2 className="size-3.5 shrink-0" />
-            숨기기
+            {hidden ? (
+              <Eye className="size-3.5 shrink-0" />
+            ) : (
+              <EyeOff className="size-3.5 shrink-0" />
+            )}
+            {hidden ? "노출하기" : "숨기기"}
           </button>
         </Tooltip>
       </div>
@@ -148,14 +169,9 @@ function SortableBlockShell({
         <span
           className={cn(
             "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium",
-            selected &&
-              "bg-primary font-semibold text-primary-foreground shadow-sm",
-            !selected &&
-              hidden &&
-              "bg-warning-muted text-warning",
-            !selected &&
-              !hidden &&
-              "bg-muted text-muted-foreground",
+            selected
+              ? "bg-primary font-semibold text-primary-foreground shadow-sm"
+              : "bg-muted text-muted-foreground",
           )}
         >
           {selected ? (
@@ -165,11 +181,15 @@ function SortableBlockShell({
             />
           ) : null}
           {label}
-          {hidden ? " · 숨김" : ""}
           {selected ? " · 선택됨" : ""}
         </span>
       </div>
-      <div className={selected ? "pointer-events-auto" : "pointer-events-none"}>
+      <div
+        className={cn(
+          "relative",
+          selected ? "pointer-events-auto" : "pointer-events-none",
+        )}
+      >
         {selected && innerSortable && innerSortable.itemIds.length > 1 ? (
           <SortableContext
             items={innerSortable.itemIds}
@@ -180,6 +200,40 @@ function SortableBlockShell({
         ) : (
           children
         )}
+        {hidden ? (
+          <div
+            className={cn(
+              "pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-b-xl transition-all",
+              selected
+                ? "bg-muted/35 backdrop-blur-[2px]"
+                : "bg-zinc-500/45 backdrop-blur-sm",
+            )}
+            aria-hidden
+          >
+            <div
+              className={cn(
+                "flex flex-col items-center gap-2 rounded-2xl border border-border/80 bg-background/90 px-6 py-5 shadow-lg",
+                selected && "scale-95 opacity-90",
+              )}
+            >
+              <EyeOff
+                className={cn(
+                  "text-muted-foreground",
+                  selected ? "size-8" : "size-12",
+                )}
+                strokeWidth={1.75}
+              />
+              <span className="text-sm font-semibold tracking-tight text-muted-foreground">
+                숨김
+              </span>
+              {!selected ? (
+                <span className="text-xs text-muted-foreground/80">
+                  클릭하여 선택 · 저장 후 공개 사이트에 반영
+                </span>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -197,6 +251,12 @@ export function SiteVisualEditor({ tenant, initialPlan }: Props) {
   const [selectedBlock, setSelectedBlock] = useState<HomeBlockType>("hero");
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [editorReady, setEditorReady] = useState(false);
+  const [activeDragId, setActiveDragId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setEditorReady(true);
+  }, []);
 
   const blockOrder = useMemo(
     () => sortedHomeBlocks(plan).map((b) => b.id),
@@ -262,8 +322,17 @@ export function SiteVisualEditor({ tenant, initialPlan }: Props) {
     [navMenu],
   );
 
+  const handleDragStart = useCallback((event: DragStartEvent) => {
+    setActiveDragId(String(event.active.id));
+  }, []);
+
+  const handleDragCancel = useCallback((_event: DragCancelEvent) => {
+    setActiveDragId(null);
+  }, []);
+
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
+      setActiveDragId(null);
       const { active, over } = event;
       if (!over || active.id === over.id) return;
 
@@ -348,6 +417,51 @@ export function SiteVisualEditor({ tenant, initialPlan }: Props) {
     [slideItemIds, navItemIds],
   );
 
+  const dragOverlayContent = useMemo(() => {
+    if (!activeDragId) return null;
+
+    if (blockOrder.includes(activeDragId as HomeBlockType)) {
+      const blockId = activeDragId as HomeBlockType;
+      return (
+        <div className="cursor-grabbing rounded-xl bg-primary/10 px-4 py-3 shadow-2xl ring-2 ring-primary backdrop-blur-sm">
+          <p className="text-sm font-semibold text-primary">
+            {HOME_BLOCK_LABELS[blockId]}
+          </p>
+        </div>
+      );
+    }
+
+    const slideIndex = slides.findIndex((s) => s.id === activeDragId);
+    if (slideIndex >= 0) {
+      const slide = slides[slideIndex]!;
+      return (
+        <div className="flex cursor-grabbing gap-3 rounded-lg bg-background p-3 shadow-2xl ring-2 ring-primary">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={slide.url}
+            alt=""
+            className="h-16 w-28 shrink-0 rounded-lg object-cover"
+          />
+          <p className="self-center text-sm font-medium">
+            슬라이드 {slideIndex + 1}
+          </p>
+        </div>
+      );
+    }
+
+    const navIndex = navItemIds.indexOf(activeDragId);
+    if (navIndex >= 0) {
+      const page = navMenu[navIndex];
+      return (
+        <div className="cursor-grabbing rounded-xl bg-background px-5 py-3 shadow-2xl ring-2 ring-primary">
+          <p className="text-sm font-semibold">{page?.label ?? "메뉴"}</p>
+        </div>
+      );
+    }
+
+    return null;
+  }, [activeDragId, blockOrder, navItemIds, navMenu, slides]);
+
   const getInnerSortable = useCallback(
     (blockId: HomeBlockType) => {
       if (selectedBlock !== blockId) return undefined;
@@ -406,9 +520,53 @@ export function SiteVisualEditor({ tenant, initialPlan }: Props) {
 
   const restoreBlock = (id: HomeBlockType) => {
     updateBlock(id, { visible: true });
+    setMessage("영역을 다시 노출했습니다. 저장하면 공개 사이트에 반영됩니다.");
   };
 
   const visibleBlockCount = plan.home.blocks.filter((b) => b.visible).length;
+
+  const toggleBlockVisibility = (id: HomeBlockType) => {
+    const block = plan.home.blocks.find((b) => b.id === id);
+    if (block?.visible === false) {
+      restoreBlock(id);
+      return;
+    }
+    if (visibleBlockCount <= 1) {
+      setMessage("최소 하나의 영역은 남겨 두세요.");
+      return;
+    }
+    deleteBlock(id);
+  };
+
+  if (!editorReady) {
+    return (
+      <div
+        className="space-y-4"
+        aria-busy="true"
+        aria-label="사이트 편집기 불러오는 중"
+      >
+        <div className="rounded-xl border border-border bg-card p-4">
+          <div className="h-10 animate-pulse rounded-lg bg-muted" />
+        </div>
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="min-h-[420px] animate-pulse rounded-xl border border-border bg-card-muted/50 p-4">
+            <div className="space-y-4">
+              <div className="h-32 rounded-xl bg-muted/80" />
+              <div className="h-48 rounded-xl bg-muted/60" />
+              <div className="h-36 rounded-xl bg-muted/60" />
+            </div>
+          </div>
+          <div className="min-h-[320px] animate-pulse rounded-xl border border-border bg-card p-4">
+            <div className="space-y-3">
+              <div className="h-5 w-24 rounded bg-muted" />
+              <div className="h-10 rounded-lg bg-muted/80" />
+              <div className="h-24 rounded-lg bg-muted/60" />
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -453,8 +611,11 @@ export function SiteVisualEditor({ tenant, initialPlan }: Props) {
           style={{ ["--tenant-accent" as string]: tenant.primaryColor }}
         >
           <DndContext
+            id="site-visual-editor"
             sensors={sensors}
             collisionDetection={closestCenter}
+            onDragStart={handleDragStart}
+            onDragCancel={handleDragCancel}
             onDragEnd={handleDragEnd}
           >
             <SortableContext
@@ -478,13 +639,7 @@ export function SiteVisualEditor({ tenant, initialPlan }: Props) {
                       hidden={block?.visible === false}
                       innerSortable={getInnerSortable(id)}
                       onSelect={() => setSelectedBlock(id)}
-                      onDelete={() => {
-                        if (visibleBlockCount <= 1 && block?.visible !== false) {
-                          setMessage("최소 하나의 영역은 남겨 두세요.");
-                          return;
-                        }
-                        deleteBlock(id);
-                      }}
+                      onToggleVisibility={() => toggleBlockVisibility(id)}
                     >
                       {node}
                     </SortableBlockShell>
@@ -492,6 +647,9 @@ export function SiteVisualEditor({ tenant, initialPlan }: Props) {
                 }}
               />
             </SortableContext>
+            <DragOverlay dropAnimation={defaultDropAnimation}>
+              {dragOverlayContent}
+            </DragOverlay>
           </DndContext>
         </div>
 
@@ -518,30 +676,25 @@ export function SiteVisualEditor({ tenant, initialPlan }: Props) {
           </label>
 
           {selected?.visible === false ? (
-            <Tooltip content="숨겨 둔 영역을 다시 홈 화면에 표시합니다." className="w-full">
+            <Tooltip content="숨겨 둔 영역을 다시 공개 사이트에 노출합니다." className="w-full">
               <button
                 type="button"
                 onClick={() => restoreBlock(selectedBlock)}
-                className="w-full rounded-lg border border-primary/30 bg-success-muted px-3 py-2 text-sm font-medium text-primary hover:bg-success-muted/80"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-primary/30 bg-success-muted px-3 py-2 text-sm font-medium text-primary hover:bg-success-muted/80"
               >
-                다시 보이기
+                <Eye className="size-4" />
+                노출하기
               </button>
             </Tooltip>
           ) : (
             <Tooltip content="이 영역을 홈 화면에서 숨깁니다. 저장 후 반영됩니다." className="w-full">
               <button
                 type="button"
-                onClick={() => {
-                  if (visibleBlockCount <= 1) {
-                    setMessage("최소 하나의 영역은 남겨 두세요.");
-                    return;
-                  }
-                  deleteBlock(selectedBlock);
-                }}
+                onClick={() => toggleBlockVisibility(selectedBlock)}
                 className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-500"
               >
-                <Trash2 className="size-4" />
-                이 영역 숨기기
+                <EyeOff className="size-4" />
+                숨기기
               </button>
             </Tooltip>
           )}
