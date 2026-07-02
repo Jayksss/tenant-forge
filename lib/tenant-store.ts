@@ -70,25 +70,29 @@ export async function createTenant(
     modules,
   });
 
-  const row = await prisma.tenant.create({
-    data: {
-      slug,
-      name: name.trim(),
-      statusCode: "DRAFT",
-      primaryColor: "#059669",
-      tagline: tagline?.trim() || null,
-      modulesJson: toJsonField(serializeModules(modules)),
-      sitePlanJson: toJsonField(serializeSitePlan(plan)),
-      useYn: "Y",
-    },
-  });
+  const row = await prisma.$transaction(async (tx) => {
+    const tenantRow = await tx.tenant.create({
+      data: {
+        slug,
+        name: name.trim(),
+        statusCode: "DRAFT",
+        primaryColor: "#059669",
+        tagline: tagline?.trim() || null,
+        modulesJson: toJsonField(serializeModules(modules)),
+        sitePlanJson: toJsonField(serializeSitePlan(plan)),
+        useYn: "Y",
+      },
+    });
 
-  await prisma.boardMaster.create({
-    data: {
-      tenantId: row.id,
-      boardCode: "default",
-      boardName: "공지·소식",
-    },
+    await tx.boardMaster.create({
+      data: {
+        tenantId: tenantRow.id,
+        boardCode: "default",
+        boardName: "공지·소식",
+      },
+    });
+
+    return tenantRow;
   });
 
   const tenant = dbToTenant(row);
@@ -139,39 +143,44 @@ export async function setTenantModules(
   const dbId = parseDbId(id);
   if (dbId == null) return undefined;
 
-  const existing = await prisma.tenant.findFirst({
-    where: { id: dbId, useYn: "Y" },
-  });
-  if (!existing) return undefined;
+  const row = await prisma.$transaction(async (tx) => {
+    const existing = await tx.tenant.findFirst({
+      where: { id: dbId, useYn: "Y" },
+    });
+    if (!existing) return null;
 
-  const current = dbToTenant(existing).modules;
-  const merged = { ...current };
-  for (const key of MODULE_IDS) {
-    if (key in modules) {
-      if (key === "admin") {
-        merged.admin = true;
-        continue;
+    const current = dbToTenant(existing).modules;
+    const merged = { ...current };
+    for (const key of MODULE_IDS) {
+      if (key in modules) {
+        if (key === "admin") {
+          merged.admin = true;
+          continue;
+        }
+        merged[key] = Boolean(modules[key]);
       }
-      merged[key] = Boolean(modules[key]);
     }
-  }
-  const withDeps = applyModuleDependencies(merged);
+    const withDeps = applyModuleDependencies(merged);
 
-  const prev = dbToTenant(existing);
-  const syncedPlan = syncSitePlanModules(prev.sitePlan, {
-    ...prev,
-    modules: withDeps,
+    const prev = dbToTenant(existing);
+    const syncedPlan = syncSitePlanModules(prev.sitePlan, {
+      ...prev,
+      modules: withDeps,
+    });
+
+    return tx.tenant.update({
+      where: { id: dbId },
+      data: {
+        modulesJson: toJsonField(serializeModules(withDeps)),
+        sitePlanJson: toJsonField(serializeSitePlan(syncedPlan)),
+      },
+    });
   });
 
-  const row = await prisma.tenant.update({
-    where: { id: dbId },
-    data: {
-      modulesJson: toJsonField(serializeModules(withDeps)),
-      sitePlanJson: toJsonField(serializeSitePlan(syncedPlan)),
-    },
-  });
+  if (!row) return undefined;
+
   const tenant = dbToTenant(row);
-  await logAudit("tenant.modules_updated", serializeModules(withDeps), id);
+  await logAudit("tenant.modules_updated", serializeModules(tenant.modules), id);
   return tenant;
 }
 
@@ -182,20 +191,25 @@ export async function updateSitePlan(
   const dbId = parseDbId(id);
   if (dbId == null) return undefined;
 
-  const existing = await prisma.tenant.findFirst({
-    where: { id: dbId, useYn: "Y" },
-  });
-  if (!existing) return undefined;
+  const row = await prisma.$transaction(async (tx) => {
+    const existing = await tx.tenant.findFirst({
+      where: { id: dbId, useYn: "Y" },
+    });
+    if (!existing) return null;
 
-  const tenant = dbToTenant(existing);
-  const synced = syncSitePlanModules(plan, tenant);
+    const tenant = dbToTenant(existing);
+    const synced = syncSitePlanModules(plan, tenant);
 
-  const row = await prisma.tenant.update({
-    where: { id: dbId },
-    data: { sitePlanJson: toJsonField(serializeSitePlan(synced)) },
+    return tx.tenant.update({
+      where: { id: dbId },
+      data: { sitePlanJson: toJsonField(serializeSitePlan(synced)) },
+    });
   });
+
+  if (!row) return undefined;
+
   const updated = dbToTenant(row);
-  await logAudit("tenant.site_plan_updated", tenant.slug, id);
+  await logAudit("tenant.site_plan_updated", updated.slug, id);
   return updated;
 }
 

@@ -13,11 +13,11 @@ export default async function DashboardLayout({
   if (!user) redirect("/login");
 
   return (
-    <div className="flex min-h-full bg-white dark:bg-zinc-950">
+    <div className="flex min-h-full bg-background">
       <AppSidebar />
       <div className="flex min-h-full min-w-0 flex-1 flex-col">
         <AppHeader user={user} />
-        <main className="flex-1 overflow-auto p-6 md:p-8">{children}</main>
+        <main className="flex-1 overflow-auto p-5 md:p-8">{children}</main>
         <MobileNav />
       </div>
     </div>

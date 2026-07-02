@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { createForumPost, deleteForumPost } from "@/lib/forum";
 import { MODULE_IDS, type ModuleId } from "@/lib/modules";
 import {
@@ -23,13 +24,18 @@ export async function saveTenantModules(formData: FormData): Promise<void> {
   const tenant = await setTenantModules(id, partial);
   if (!tenant) return;
 
-  revalidatePath("/dashboard/tenants");
+  revalidatePath("/dashboard");
   revalidatePath(`/dashboard/tenants/${id}`);
+  revalidatePath(`/dashboard/tenants/${id}/design`);
   revalidatePath(`/dashboard/tenants/${id}/modules`);
+  revalidatePath(`/dashboard/tenants/${id}/publish`);
+  revalidatePath(`/dashboard/tenants/${id}/forum`);
+  revalidatePath(`/dashboard/tenants/${id}/booking`);
   revalidatePath(`/dashboard/tenants/${id}/editor`);
   revalidatePath(`/dashboard/tenants/${id}/site-plan`);
   revalidatePath(`/dashboard/tenants/${id}/preview`);
   revalidatePath(`/t/${tenant.slug}`);
+  redirect(`/dashboard/tenants/${id}/modules?saved=1`);
 }
 
 export async function saveTenantProfile(formData: FormData): Promise<void> {
@@ -56,13 +62,18 @@ export async function saveTenantProfile(formData: FormData): Promise<void> {
   const tenant = await updateTenantProfile(id, patch);
   if (!tenant) return;
 
-  revalidatePath("/dashboard/tenants");
+  revalidatePath("/dashboard");
   revalidatePath(`/dashboard/tenants/${id}`);
+  revalidatePath(`/dashboard/tenants/${id}/design`);
   revalidatePath(`/dashboard/tenants/${id}/modules`);
+  revalidatePath(`/dashboard/tenants/${id}/publish`);
+  revalidatePath(`/dashboard/tenants/${id}/forum`);
+  revalidatePath(`/dashboard/tenants/${id}/booking`);
   revalidatePath(`/dashboard/tenants/${id}/editor`);
   revalidatePath(`/dashboard/tenants/${id}/site-plan`);
   revalidatePath(`/dashboard/tenants/${id}/preview`);
   revalidatePath(`/t/${tenant.slug}`);
+  redirect(`/dashboard/tenants/${id}/publish?saved=1`);
 }
 
 export async function createForumPostAction(formData: FormData): Promise<void> {
@@ -77,6 +88,7 @@ export async function createForumPostAction(formData: FormData): Promise<void> {
   await createForumPost(tenantId, title, body);
 
   revalidatePath(`/dashboard/tenants/${tenantId}`);
+  revalidatePath(`/dashboard/tenants/${tenantId}/forum`);
   revalidatePath(`/t/${tenant.slug}/forum`);
   revalidatePath(`/t/${tenant.slug}`);
 }
@@ -92,6 +104,7 @@ export async function deleteForumPostAction(formData: FormData): Promise<void> {
   await deleteForumPost(tenantId, postId);
 
   revalidatePath(`/dashboard/tenants/${tenantId}`);
+  revalidatePath(`/dashboard/tenants/${tenantId}/forum`);
   revalidatePath(`/t/${tenant.slug}/forum`);
   revalidatePath(`/t/${tenant.slug}`);
 }

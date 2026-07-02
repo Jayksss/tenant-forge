@@ -47,6 +47,37 @@ const BY_YEAR: Record<number, readonly string[]> = {
   ],
 };
 
+/** 연도별 임시 공휴일 이름 */
+const BY_DATE_LABELS: Record<string, string> = {
+  "2025-01-28": "설날 연휴",
+  "2025-01-29": "설날",
+  "2025-01-30": "설날 연휴",
+  "2025-03-03": "대체공휴일(삼일절)",
+  "2025-05-06": "대체공휴일(어린이날)",
+  "2025-10-05": "추석 연휴",
+  "2025-10-06": "추석",
+  "2025-10-07": "추석 연휴",
+  "2025-10-08": "대체공휴일",
+  "2026-02-16": "설날 연휴",
+  "2026-02-17": "설날",
+  "2026-02-18": "설날 연휴",
+  "2026-03-02": "대체공휴일(삼일절)",
+  "2026-05-25": "대체공휴일(부처님오신날)",
+  "2026-09-24": "추석 연휴",
+  "2026-09-25": "추석",
+  "2026-09-26": "추석 연휴",
+  "2026-10-05": "대체공휴일",
+  "2027-02-06": "설날 연휴",
+  "2027-02-07": "설날",
+  "2027-02-08": "설날 연휴",
+  "2027-03-01": "대체공휴일(삼일절)",
+  "2027-05-05": "어린이날",
+  "2027-09-14": "추석 연휴",
+  "2027-09-15": "추석",
+  "2027-09-16": "추석 연휴",
+  "2027-10-04": "대체공휴일",
+};
+
 export function isKoreanPublicHoliday(dateYmd: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateYmd)) return false;
   const [, mm, dd] = dateYmd.split("-");
@@ -57,6 +88,7 @@ export function isKoreanPublicHoliday(dateYmd: string): boolean {
 
 export function publicHolidayLabel(dateYmd: string): string | null {
   if (!isKoreanPublicHoliday(dateYmd)) return null;
+  if (BY_DATE_LABELS[dateYmd]) return BY_DATE_LABELS[dateYmd];
   const [, mm, dd] = dateYmd.split("-");
   const key = `${mm}-${dd}`;
   const labels: Record<string, string> = {

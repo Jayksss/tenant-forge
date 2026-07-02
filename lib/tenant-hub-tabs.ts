@@ -1,7 +1,6 @@
 export type TenantHubTab = {
   id: string;
   label: string;
-  /** 탭에 마우스를 올렸을 때 설명 */
   hint: string;
   href: string;
   match: (path: string) => boolean;
@@ -21,18 +20,14 @@ export function buildTenantHubTabs(
       match: (p) => p === base,
     },
     {
-      id: "plan",
-      label: "페이지·메뉴",
-      hint: "홈 문구, 상단 메뉴, 추가 페이지를 설정합니다.",
-      href: `${base}/site-plan`,
-      match: (p) => p.startsWith(`${base}/site-plan`),
-    },
-    {
-      id: "editor",
-      label: "화면 꾸미기",
-      hint: "홈 화면 순서·이미지·글을 끌어서 편집합니다.",
-      href: `${base}/editor`,
-      match: (p) => p.startsWith(`${base}/editor`),
+      id: "design",
+      label: "사이트 편집",
+      hint: "홈 화면·메뉴·추가 페이지를 한곳에서 편집합니다.",
+      href: `${base}/design`,
+      match: (p) =>
+        p.startsWith(`${base}/design`) ||
+        p.startsWith(`${base}/site-plan`) ||
+        p.startsWith(`${base}/editor`),
     },
     {
       id: "preview",
@@ -50,7 +45,7 @@ export function buildTenantHubTabs(
     },
     {
       id: "publish",
-      label: "공개 설정",
+      label: "사이트 설정",
       hint: "이름·색·공개 여부를 정하고 사이트를 공개합니다.",
       href: `${base}/publish`,
       match: (p) => p.startsWith(`${base}/publish`),
@@ -58,7 +53,7 @@ export function buildTenantHubTabs(
   ];
 
   if (opts?.forumEnabled) {
-    tabs.splice(5, 0, {
+    tabs.splice(4, 0, {
       id: "forum",
       label: "게시판",
       hint: "방문자에게 보이는 게시판 글을 작성·삭제합니다.",
@@ -68,11 +63,11 @@ export function buildTenantHubTabs(
   }
 
   if (opts?.bookingEnabled) {
-    const insertAt = opts?.forumEnabled ? 6 : 5;
+    const insertAt = opts?.forumEnabled ? 5 : 4;
     tabs.splice(insertAt, 0, {
       id: "booking",
-      label: "예약 일정",
-      hint: "영업시간·시간 간격·팀 수를 설정하고 예약을 확인합니다.",
+      label: "예약",
+      hint: "영업시간·막기 구간·예약 접수를 관리합니다.",
       href: `${base}/booking`,
       match: (p) => p.startsWith(`${base}/booking`),
     });

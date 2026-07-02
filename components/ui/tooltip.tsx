@@ -207,8 +207,7 @@ export function Tooltip({
               opacity: position ? 1 : 0,
             }}
             className={cn(
-              "pointer-events-none w-max max-w-[min(240px,calc(100vw-16px))] rounded-lg bg-zinc-900 px-2.5 py-1.5 text-left text-xs font-normal leading-snug text-white shadow-lg",
-              "dark:bg-zinc-100 dark:text-zinc-900",
+              "pointer-events-none w-max max-w-[min(240px,calc(100vw-16px))] rounded-lg bg-foreground px-2.5 py-1.5 text-left text-xs font-normal leading-snug text-background shadow-lg",
             )}
           >
             {content}

@@ -24,7 +24,7 @@ export default async function TenantSiteLayout({
 
   return (
     <div
-      className="flex min-h-full flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-50"
+      className="flex min-h-screen flex-1 flex-col bg-white text-foreground"
       style={
         {
           "--tenant-accent": accent,
@@ -39,10 +39,10 @@ export default async function TenantSiteLayout({
         />
       </Suspense>
 
-      <header className="sticky top-0 z-10 border-b border-zinc-200/90 bg-white/90 backdrop-blur-md dark:border-zinc-800/90 dark:bg-zinc-950/90">
+      <header className="sticky top-0 z-10 border-b border-border bg-card/90 backdrop-blur-md">
         <section className="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
           <Link href={`/t/${tenant.slug}`} className="group block shrink-0">
-            <p className="text-xs font-medium text-zinc-500">공식 사이트</p>
+            <p className="text-xs font-medium text-muted-foreground">공식 사이트</p>
             <p
               className="text-xl font-semibold tracking-tight group-hover:opacity-90"
               style={{ color: "var(--tenant-accent)" }}
@@ -50,13 +50,16 @@ export default async function TenantSiteLayout({
               {tenant.name}
             </p>
             {tenant.tagline ? (
-              <p className="mt-0.5 text-xs text-zinc-500">{tenant.tagline}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">{tenant.tagline}</p>
             ) : null}
           </Link>
-          <nav className="flex flex-wrap items-center gap-1 text-sm">
+          <nav
+            className="flex flex-wrap items-center gap-1 text-sm"
+            aria-label="사이트 메뉴"
+          >
             <Link
               href={`/t/${tenant.slug}`}
-              className="rounded-lg px-3 py-2 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-50"
+              className="rounded-lg px-3 py-2 text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               홈
             </Link>
@@ -64,7 +67,7 @@ export default async function TenantSiteLayout({
               <Link
                 key={p.id}
                 href={`/t/${tenant.slug}/${p.path}`}
-                className="rounded-lg px-3 py-2 text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                className="rounded-lg px-3 py-2 text-muted-foreground hover:bg-muted hover:text-foreground"
               >
                 {p.label}
               </Link>
@@ -77,15 +80,11 @@ export default async function TenantSiteLayout({
         {children}
       </main>
 
-      <footer className="border-t border-zinc-200 bg-white py-10 dark:border-zinc-800 dark:bg-zinc-900/40">
-        <section className="mx-auto flex max-w-5xl flex-col gap-2 px-4 text-center text-sm text-zinc-600 sm:text-left dark:text-zinc-400">
-          <p className="font-medium text-zinc-800 dark:text-zinc-200">
-            {tenant.name}
-          </p>
-          <p className="text-xs text-zinc-500">
-            문의 · 예약은 상단 메뉴를 이용해 주세요.
-          </p>
-          <p className="text-xs text-zinc-400">
+      <footer className="mt-auto border-t border-border bg-card py-10">
+        <section className="mx-auto flex max-w-5xl flex-col gap-2 px-4 text-center text-sm text-muted-foreground sm:text-left">
+          <p className="font-medium text-foreground">{tenant.name}</p>
+          <p className="text-xs">문의 · 예약은 상단 메뉴를 이용해 주세요.</p>
+          <p className="text-xs opacity-70">
             © {new Date().getFullYear()} {tenant.name}. All rights reserved.
           </p>
         </section>

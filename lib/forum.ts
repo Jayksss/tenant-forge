@@ -1,7 +1,7 @@
 import { prisma } from "./db";
 import { formatDbId, parseDbId } from "./db-id";
+import type { DbTx } from "./prisma-types";
 import type { ForumPost } from "./tenant-types";
-
 function mapPost(row: {
   id: bigint;
   tenantId: bigint;
@@ -18,22 +18,29 @@ function mapPost(row: {
   };
 }
 
-async function getDefaultBoardId(tenantId: bigint): Promise<bigint> {
-  const existing = await prisma.boardMaster.findFirst({
+async function getDefaultBoardId(tx: DbTx, tenantId: bigint): Promise<bigint> {
+  const existing = await tx.boardMaster.findFirst({
     where: { tenantId, boardCode: "default", useYn: "Y" },
   });
   if (existing) return existing.id;
 
-  const created = await prisma.boardMaster.create({
-    data: {
-      tenantId,
-      boardCode: "default",
-      boardName: "공지·소식",
-    },
-  });
-  return created.id;
+  try {
+    const created = await tx.boardMaster.create({
+      data: {
+        tenantId,
+        boardCode: "default",
+        boardName: "공지·소식",
+      },
+    });
+    return created.id;
+  } catch {
+    const raced = await tx.boardMaster.findFirst({
+      where: { tenantId, boardCode: "default", useYn: "Y" },
+    });
+    if (raced) return raced.id;
+    throw new Error("Failed to resolve default board");
+  }
 }
-
 export async function listForumPosts(tenantId: string): Promise<ForumPost[]> {
   const tid = parseDbId(tenantId);
   if (tid == null) return [];
@@ -45,6 +52,20 @@ export async function listForumPosts(tenantId: string): Promise<ForumPost[]> {
   return rows.map(mapPost);
 }
 
+export async function getForumPost(
+  tenantId: string,
+  postId: string,
+): Promise<ForumPost | null> {
+  const tid = parseDbId(tenantId);
+  const pid = parseDbId(postId);
+  if (tid == null || pid == null) return null;
+
+  const row = await prisma.forumPost.findFirst({
+    where: { id: pid, tenantId: tid, useYn: "Y" },
+  });
+  return row ? mapPost(row) : null;
+}
+
 export async function createForumPost(
   tenantId: string,
   title: string,
@@ -53,18 +74,20 @@ export async function createForumPost(
   const tid = parseDbId(tenantId);
   if (tid == null) throw new Error("Invalid tenant id");
 
-  const boardId = await getDefaultBoardId(tid);
-  const row = await prisma.forumPost.create({
-    data: {
-      tenantId: tid,
-      boardId,
-      title: title.trim(),
-      body: body.trim(),
-    },
+  const row = await prisma.$transaction(async (tx) => {
+    const boardId = await getDefaultBoardId(tx, tid);
+    return tx.forumPost.create({
+      data: {
+        tenantId: tid,
+        boardId,
+        title: title.trim(),
+        body: body.trim(),
+      },
+    });
   });
+
   return mapPost(row);
 }
-
 export async function deleteForumPost(
   tenantId: string,
   postId: string,

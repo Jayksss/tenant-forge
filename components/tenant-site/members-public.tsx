@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { FormField } from "@/components/ui/form-field";
+import { Input } from "@/components/ui/input";
 import { getTenantMemberSession } from "@/lib/tenant-member-session";
 import type { Tenant } from "@/lib/tenant-types";
 import {
@@ -49,16 +51,15 @@ export async function MembersPublic({ tenant }: { tenant: Tenant }) {
             <form action={memberSignInAction}>
               <h2 className="font-medium">로그인</h2>
               <input type="hidden" name="tenantSlug" value={tenant.slug} />
-              <label className="mt-4 block space-y-1.5">
-                <span className="text-xs text-zinc-500">이메일</span>
-                <input
+              <FormField label="이메일" htmlFor="member-email" className="mt-4 gap-3">
+                <Input
+                  id="member-email"
                   name="email"
                   type="email"
                   required
                   placeholder="you@example.com"
-                  className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
                 />
-              </label>
+              </FormField>
               <button
                 type="submit"
                 className="mt-4 w-full rounded-lg bg-zinc-900 py-2 text-sm font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"

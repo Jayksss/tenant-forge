@@ -1,7 +1,10 @@
 import { cancelBookingEntryAction } from "@/app/dashboard/tenants/[tenantId]/booking/actions";
 import { BookingScheduleEditor } from "@/components/dashboard/booking-schedule-editor";
 import { getBookingSettings, listBookingEntries } from "@/lib/booking";
+import { tenantFormResetKey } from "@/lib/form-reset-key";
 import type { Tenant } from "@/lib/tenant-types";
+import { SectionCard } from "@/components/ui/section-card";
+import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 
 export async function BookingAdminSection({ tenant }: { tenant: Tenant }) {
@@ -10,22 +13,22 @@ export async function BookingAdminSection({ tenant }: { tenant: Tenant }) {
 
   return (
     <div className="space-y-8">
-      <section className="rounded-xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
-        <h2 className="text-lg font-semibold">예약 일정 설정</h2>
-        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-          영업시간·막기 구간·공휴일·특정 날짜를 설정합니다. 공개 예약 페이지에
-          바로 반영됩니다.
-        </p>
-        <BookingScheduleEditor tenantId={tenant.id} initialSettings={settings} />
-      </section>
+      <SectionCard
+        title="예약 일정 설정"
+        description="영업시간·막기 구간·공휴일·특정 날짜를 설정합니다. 공개 예약 페이지에 바로 반영됩니다."
+      >
+        <BookingScheduleEditor
+          key={tenantFormResetKey(tenant)}
+          tenantId={tenant.id}
+          initialSettings={settings}
+        />
+      </SectionCard>
 
-      <section className="rounded-xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
-        <h2 className="text-lg font-semibold">접수된 예약</h2>
-        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-          방문자가 공개 예약 페이지에서 신청한 내역입니다.
-        </p>
-
-        <ul className="mt-6 divide-y divide-zinc-100 dark:divide-zinc-800">
+      <SectionCard
+        title="접수된 예약"
+        description="방문자가 공개 예약 페이지에서 신청한 내역입니다."
+      >
+        <ul className="divide-y divide-border">
           {entries.map((entry) => {
             const when = new Date(entry.slotStart);
             return (
@@ -35,7 +38,7 @@ export async function BookingAdminSection({ tenant }: { tenant: Tenant }) {
               >
                 <div>
                   <p className="font-medium">{entry.guestName}</p>
-                  <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+                  <p className="mt-1 text-sm text-muted-foreground">
                     {when.toLocaleString("ko-KR", {
                       year: "numeric",
                       month: "long",
@@ -46,31 +49,29 @@ export async function BookingAdminSection({ tenant }: { tenant: Tenant }) {
                     })}
                     {entry.guestPhone ? ` · ${entry.guestPhone}` : ""}
                   </p>
-                  <p className="mt-1 text-xs text-zinc-500">
-                    접수:{" "}
-                    {new Date(entry.createdAt).toLocaleString("ko-KR")}
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    접수: {new Date(entry.createdAt).toLocaleString("ko-KR")}
                   </p>
                 </div>
                 <form action={cancelBookingEntryAction}>
                   <input type="hidden" name="tenantId" value={tenant.id} />
                   <input type="hidden" name="entryId" value={entry.id} />
                   <Tooltip content="이 예약을 취소하고 해당 시간 자리를 다시 엽니다.">
-                    <button
-                      type="submit"
-                      className="text-sm text-red-700 hover:underline dark:text-red-400"
-                    >
+                    <Button type="submit" variant="ghost" size="sm" className="text-destructive">
                       취소
-                    </button>
+                    </Button>
                   </Tooltip>
                 </form>
               </li>
             );
           })}
           {entries.length === 0 && (
-            <li className="py-4 text-sm text-zinc-500">접수된 예약이 없습니다.</li>
+            <li className="py-4 text-sm text-muted-foreground">
+              접수된 예약이 없습니다.
+            </li>
           )}
         </ul>
-      </section>
+      </SectionCard>
     </div>
   );
 }

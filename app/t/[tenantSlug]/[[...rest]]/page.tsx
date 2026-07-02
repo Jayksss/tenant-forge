@@ -9,7 +9,7 @@ import {
   TenantPublicHome,
   ModulePublicContent,
 } from "@/components/tenant-site/module-public-content";
-import { ForumPublic } from "@/components/tenant-site/forum-public";
+import { ForumPublic, ForumPublicDetail } from "@/components/tenant-site/forum-public";
 import { MembersPublic } from "@/components/tenant-site/members-public";
 import { BookingPublic } from "@/components/tenant-site/booking-public";
 import { getStoreBusinessHours } from "@/lib/booking";
@@ -35,15 +35,21 @@ export default async function TenantSitePage({ params, searchParams }: Props) {
     return <TenantDraftGate tenant={tenant} />;
   }
 
-  const segments = rest ?? [];
-  if (segments.length > 1) notFound();
-  const key = segments[0];
-
   const plan = tenant.sitePlan;
+  const segments = rest ?? [];
+  if (segments.length > 2) notFound();
 
-  if (!key) {
+  if (segments.length === 0) {
     return <TenantPublicHome tenant={tenant} plan={plan} />;
   }
+
+  const key = segments[0];
+
+  if (segments.length === 2 && key === "forum" && tenant.modules.forum) {
+    return <ForumPublicDetail tenant={tenant} postId={segments[1]} />;
+  }
+
+  if (segments.length > 1) notFound();
 
   const planned = findSitePage(plan, key);
 

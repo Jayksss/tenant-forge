@@ -123,7 +123,7 @@ export function BookingScheduleEditor({ tenantId, initialSettings }: Props) {
   };
 
   return (
-    <form onSubmit={handleSubmit} className="mt-6 space-y-8">
+    <form onSubmit={handleSubmit} className="space-y-8">
       <input type="hidden" name="tenantId" value={tenantId} />
       <input
         type="hidden"
@@ -144,7 +144,7 @@ export function BookingScheduleEditor({ tenantId, initialSettings }: Props) {
       />
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className="block space-y-1">
+        <label className="block space-y-2">
           <span className="text-sm font-medium">영업 시작 (24시간)</span>
           <input
             name="openTime"
@@ -156,7 +156,7 @@ export function BookingScheduleEditor({ tenantId, initialSettings }: Props) {
           />
         </label>
 
-        <label className="block space-y-1">
+        <label className="block space-y-2">
           <span className="text-sm font-medium">영업 종료 (24시간)</span>
           <input
             name="closeTime"
@@ -168,7 +168,7 @@ export function BookingScheduleEditor({ tenantId, initialSettings }: Props) {
           />
         </label>
 
-        <label className="block space-y-1">
+        <label className="block space-y-2">
           <span className="text-sm font-medium">시간 간격</span>
           <select
             name="slotIntervalMinutes"
@@ -185,7 +185,7 @@ export function BookingScheduleEditor({ tenantId, initialSettings }: Props) {
           <span className="text-xs text-zinc-500">10분 단위, 최대 120분</span>
         </label>
 
-        <label className="block space-y-1">
+        <label className="block space-y-2">
           <span className="text-sm font-medium">시간당 최대 팀 수</span>
           <input
             name="maxTeamsPerSlot"
@@ -318,7 +318,7 @@ export function BookingScheduleEditor({ tenantId, initialSettings }: Props) {
           공휴일 예약 막기 (신정·설·추석·대체공휴일 등)
         </label>
         <div className="flex flex-wrap items-end gap-2">
-          <label className="block space-y-1">
+          <label className="block space-y-2">
             <span className="text-xs font-medium text-zinc-500">특정 날짜 추가</span>
             <input
               type="date"
@@ -365,9 +365,9 @@ export function BookingScheduleEditor({ tenantId, initialSettings }: Props) {
           className={cn(
             "rounded-lg border px-3 py-2 text-sm",
             message &&
-              "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200",
+              "border-success/30 bg-success-muted text-foreground",
             error &&
-              "border-red-200 bg-red-50 text-red-800 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200",
+              "border-destructive/30 bg-destructive-muted text-destructive",
           )}
         >
           {message ?? error}
@@ -381,7 +381,7 @@ export function BookingScheduleEditor({ tenantId, initialSettings }: Props) {
         <button
           type="submit"
           disabled={pending}
-          className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+          className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60"
         >
           {pending ? "저장 중…" : "일정 설정 저장"}
         </button>

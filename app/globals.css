@@ -5,50 +5,129 @@
 :root,
 html.light {
   color-scheme: light;
-  --background: #fafafa;
-  --foreground: #09090b;
+  --background: #ffffff;
+  --foreground: #1a1f17;
   --card: #ffffff;
-  --border: #e4e4e7;
-  --muted: #71717a;
-  --primary: #059669;
+  --card-muted: #f6f8f4;
+  --border: #e2e8de;
+  --input: #ffffff;
+  --ring: #7a9e7e;
+  --muted: #f4f6f2;
+  --muted-foreground: #5c6558;
+  --primary: #5a7a5e;
+  --primary-hover: #4a664e;
+  --primary-foreground: #ffffff;
+  --secondary: #e8ede3;
+  --secondary-foreground: #2f382c;
+  --accent: #8fa877;
+  --accent-foreground: #1a1f17;
+  --success: #5a7a5e;
+  --success-muted: #eef4ef;
+  --warning: #b8923a;
+  --warning-muted: #faf6eb;
+  --destructive: #b85c5c;
+  --destructive-muted: #faf0f0;
+  --sidebar: #f7f9f5;
+  --sidebar-active: #ffffff;
 }
 
 html.dark {
   color-scheme: dark;
-  --background: #09090b;
-  --foreground: #fafafa;
-  --card: #09090b;
-  --border: #27272a;
-  --muted: #a1a1aa;
-  --primary: #10b981;
+  --background: #121410;
+  --foreground: #e8ebe3;
+  --card: #1a1d17;
+  --card-muted: #22261f;
+  --border: #2c3128;
+  --input: #252920;
+  --ring: #8fa877;
+  --muted: #252920;
+  --muted-foreground: #9aa393;
+  --primary: #8fa877;
+  --primary-hover: #9fb888;
+  --primary-foreground: #121410;
+  --secondary: #2a2f26;
+  --secondary-foreground: #d8dfd0;
+  --accent: #7a9e7e;
+  --accent-foreground: #e8ebe3;
+  --success: #8fa877;
+  --success-muted: #1e261c;
+  --warning: #c4a24e;
+  --warning-muted: #2a2418;
+  --destructive: #c97878;
+  --destructive-muted: #2a1818;
+  --sidebar: #161814;
+  --sidebar-active: #1f231c;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not(.light):not(.dark) {
     color-scheme: dark;
-    --background: #09090b;
-    --foreground: #fafafa;
-    --card: #09090b;
-    --border: #27272a;
-    --muted: #a1a1aa;
-    --primary: #10b981;
+    --background: #121410;
+    --foreground: #e8ebe3;
+    --card: #1a1d17;
+    --card-muted: #22261f;
+    --border: #2c3128;
+    --input: #252920;
+    --ring: #8fa877;
+    --muted: #252920;
+    --muted-foreground: #9aa393;
+    --primary: #8fa877;
+    --primary-hover: #9fb888;
+    --primary-foreground: #121410;
+    --secondary: #2a2f26;
+    --secondary-foreground: #d8dfd0;
+    --accent: #7a9e7e;
+    --accent-foreground: #e8ebe3;
+    --success: #8fa877;
+    --success-muted: #1e261c;
+    --warning: #c4a24e;
+    --warning-muted: #2a2418;
+    --destructive: #c97878;
+    --destructive-muted: #2a1818;
+    --sidebar: #161814;
+    --sidebar-active: #1f231c;
   }
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-muted: var(--card-muted);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-success: var(--success);
+  --color-success-muted: var(--success-muted);
+  --color-warning: var(--warning);
+  --color-warning-muted: var(--warning-muted);
+  --color-destructive: var(--destructive);
+  --color-destructive-muted: var(--destructive-muted);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-active: var(--sidebar-active);
   --font-sans:
     var(--font-pretendard), -apple-system, BlinkMacSystemFont, system-ui,
     Roboto, "Helvetica Neue", "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR",
     "Malgun Gothic", sans-serif;
   --font-mono: var(--font-geist-mono);
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
 }
 
 button,
@@ -57,4 +136,9 @@ input[type="submit"],
 input[type="reset"],
 [role="button"] {
   cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }

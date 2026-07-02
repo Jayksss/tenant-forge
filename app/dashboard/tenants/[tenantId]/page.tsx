@@ -1,9 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Eye, Palette, Puzzle, Settings2 } from "lucide-react";
 import { getTenantById } from "@/lib/tenant-store";
-import { portalUrl, tenantPreviewUrl } from "@/lib/site-plan";
+import { portalUrl } from "@/lib/site-plan";
 import { buildTenantHubTabs } from "@/lib/tenant-hub-tabs";
 import { tenantStatusLabel } from "@/lib/tenant-status-labels";
+import { SectionCard } from "@/components/ui/section-card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Tooltip } from "@/components/ui/tooltip";
 
 export const dynamic = "force-dynamic";
@@ -11,6 +15,13 @@ export const dynamic = "force-dynamic";
 type Props = {
   params: Promise<{ tenantId: string }>;
   searchParams: Promise<{ new?: string }>;
+};
+
+const QUICK_ICONS: Record<string, typeof Palette> = {
+  design: Palette,
+  preview: Eye,
+  modules: Puzzle,
+  publish: Settings2,
 };
 
 export default async function TenantOverviewPage({
@@ -22,10 +33,6 @@ export default async function TenantOverviewPage({
   const tenant = await getTenantById(tenantId);
   if (!tenant) notFound();
 
-  const publicUrl = tenantPreviewUrl(tenant.slug, "", {
-    preview: true,
-    revision: tenant.updatedAt,
-  });
   const tabs = buildTenantHubTabs(tenant.id, {
     forumEnabled: tenant.modules.forum,
     bookingEnabled: tenant.modules.booking,
@@ -34,67 +41,125 @@ export default async function TenantOverviewPage({
   return (
     <div className="space-y-6">
       {isNew === "1" ? (
-        <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-900/40 dark:bg-emerald-950/40 dark:text-emerald-100">
-          서비스가 생성되었습니다. <strong>페이지·메뉴</strong> 또는{" "}
-          <strong>화면 꾸미기</strong>에서 홈 화면을 꾸민 뒤{" "}
-          <strong>공개 설정</strong>에서 공개로 전환하세요.
+        <p className="rounded-lg border border-success/30 bg-success-muted px-4 py-3 text-sm text-foreground">
+          서비스가 생성되었습니다.{" "}
+          <Link
+            href={`/dashboard/tenants/${tenant.id}/design`}
+            className="font-medium text-primary hover:underline"
+          >
+            사이트 편집
+          </Link>
+          에서 홈을 꾸민 뒤{" "}
+          <Link
+            href={`/dashboard/tenants/${tenant.id}/publish`}
+            className="font-medium text-primary hover:underline"
+          >
+            사이트 설정
+          </Link>
+          에서 공개로 전환하세요.
         </p>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-          <p className="text-xs font-medium uppercase text-zinc-500">공개 상태</p>
-          <p className="mt-1 text-lg font-semibold">{tenantStatusLabel(tenant.status)}</p>
-        </div>
-        <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-          <p className="text-xs font-medium uppercase text-zinc-500">임시 주소</p>
-          <p className="mt-1 truncate font-mono text-sm">/t/{tenant.slug}</p>
-          <p className="mt-1 text-xs text-zinc-500">개발·편집 중 확인용 주소입니다.</p>
-        </div>
-        <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:col-span-2">
-          <p className="text-xs font-medium uppercase text-zinc-500">실제 사이트 주소</p>
-          <p className="mt-1 truncate font-mono text-sm text-emerald-800 dark:text-emerald-300">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <SectionCard className="!p-4">
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            공개 상태
+          </p>
+          <div className="mt-2 flex items-center gap-2">
+            <Badge variant={tenant.status === "published" ? "success" : "warning"}>
+              {tenantStatusLabel(tenant.status)}
+            </Badge>
+          </div>
+        </SectionCard>
+        <SectionCard className="!p-4">
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            임시 주소
+          </p>
+          <p className="mt-2 truncate font-mono text-sm">/t/{tenant.slug}</p>
+        </SectionCard>
+        <SectionCard className="!p-4 sm:col-span-2 lg:col-span-1">
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            실제 사이트 주소
+          </p>
+          <p className="mt-2 truncate font-mono text-sm text-primary">
             {portalUrl(tenant.slug, "", tenant.status === "draft")}
           </p>
-        </div>
+        </SectionCard>
       </div>
 
-      <section className="rounded-xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
-        <h2 className="text-lg font-semibold">빠른 이동</h2>
-        <ul className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {tabs.map((tab) => (
-            <li key={tab.id}>
-              <Link
-                href={tab.href}
-                className="flex rounded-lg border border-zinc-200 px-4 py-3 text-sm font-medium hover:border-emerald-300 hover:bg-emerald-50/50 dark:border-zinc-700 dark:hover:border-emerald-800 dark:hover:bg-emerald-950/20"
-              >
-                {tab.label} →
-              </Link>
-            </li>
-          ))}
+      <SectionCard title="바로가기" description="자주 쓰는 작업으로 바로 이동합니다.">
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {tabs.map((tab) => {
+            const Icon = QUICK_ICONS[tab.id] ?? Settings2;
+            return (
+              <li key={tab.id}>
+                <Tooltip content={tab.hint}>
+                  <Link
+                    href={tab.href}
+                    className="group flex items-start gap-3 rounded-xl border border-border bg-card px-4 py-4 transition-colors hover:border-primary/40 hover:bg-success-muted/40"
+                  >
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary group-hover:bg-primary/15">
+                      <Icon className="size-4" aria-hidden />
+                    </span>
+                    <span>
+                      <span className="block text-sm font-medium text-foreground">
+                        {tab.label}
+                      </span>
+                      <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+                        {tab.hint}
+                      </span>
+                    </span>
+                  </Link>
+                </Tooltip>
+              </li>
+            );
+          })}
         </ul>
-      </section>
+      </SectionCard>
 
-      <section className="rounded-xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">홈 미리보기</h2>
-          <Tooltip content="방문자에게 보일 홈 화면을 바로 편집합니다.">
-            <Link
-              href={`/dashboard/tenants/${tenant.id}/editor`}
-              className="text-sm font-medium text-emerald-700 hover:underline dark:text-emerald-400"
-            >
-              화면 꾸미기 →
-            </Link>
+      <SectionCard
+        title="다음 단계"
+        description="편집 후 미리보기에서 확인하고, 준비되면 공개하세요."
+        actions={
+          <Tooltip content="방문자 화면을 페이지별로 확인합니다.">
+            <Button variant="primary" size="sm" asChild>
+              <Link href={`/dashboard/tenants/${tenant.id}/preview`}>
+                미리보기 열기
+              </Link>
+            </Button>
           </Tooltip>
-        </div>
-        <div className="mt-4 overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950">
-          <iframe
-            title="홈 미리보기"
-            src={publicUrl}
-            className="h-[min(420px,55vh)] w-full bg-white dark:bg-zinc-950"
-          />
-        </div>
-      </section>
+        }
+      >
+        <ol className="list-inside list-decimal space-y-2 text-sm text-muted-foreground">
+          <li>
+            <Link
+              href={`/dashboard/tenants/${tenant.id}/design`}
+              className="font-medium text-primary hover:underline"
+            >
+              사이트 편집
+            </Link>
+            에서 홈·메뉴·페이지를 꾸밉니다.
+          </li>
+          <li>
+            <Link
+              href={`/dashboard/tenants/${tenant.id}/modules`}
+              className="font-medium text-primary hover:underline"
+            >
+              기능
+            </Link>
+            탭에서 게시판·예약 등을 켭니다.
+          </li>
+          <li>
+            <Link
+              href={`/dashboard/tenants/${tenant.id}/publish`}
+              className="font-medium text-primary hover:underline"
+            >
+              사이트 설정
+            </Link>
+            에서 이름·색·공개 상태를 정합니다.
+          </li>
+        </ol>
+      </SectionCard>
     </div>
   );
 }

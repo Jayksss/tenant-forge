@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "next/link";
 import type { Tenant } from "@/lib/tenant-types";
 import {
@@ -29,12 +31,24 @@ type HomeBlockRenderProps = {
   selectedBlock?: HomeBlockType | null;
   onSelectBlock?: (id: HomeBlockType) => void;
   wrapBlock?: (id: HomeBlockType, label: string, node: React.ReactNode) => React.ReactNode;
+  /** 선택된 영역 안 요소 순서 편집 */
+  innerSort?: {
+    slideItemIds: string[];
+    navItemIds: string[];
+    navLimit?: number;
+    wrapSlideItem: (sortId: string, index: number, node: React.ReactNode) => React.ReactNode;
+    wrapNavItem: (sortId: string, pageId: string, node: React.ReactNode) => React.ReactNode;
+  };
 };
 
 function HomeSlidesSection({
   plan,
   editMode,
-}: Pick<HomeBlockRenderProps, "plan" | "editMode">) {
+  innerSort,
+  slidesBlockSelected,
+}: Pick<HomeBlockRenderProps, "plan" | "editMode" | "innerSort"> & {
+  slidesBlockSelected?: boolean;
+}) {
   const slides = plan.home.slides ?? [];
   if (slides.length === 0) {
     if (!editMode) return null;
@@ -44,13 +58,87 @@ function HomeSlidesSection({
       </div>
     );
   }
+
+  if (editMode && innerSort && slidesBlockSelected) {
+    return (
+      <div className="space-y-3">
+        {slides.map((slide, index) => {
+          const sortId = slide.id ?? innerSort.slideItemIds[index] ?? `slide-${index}`;
+          const card = (
+            <div className="flex gap-3 p-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={slide.url}
+                alt={slide.caption ?? `슬라이드 ${index + 1}`}
+                className="h-16 w-28 shrink-0 rounded-lg object-cover"
+              />
+              <div className="min-w-0 flex-1 text-sm">
+                <p className="font-medium text-zinc-800 dark:text-zinc-200">
+                  슬라이드 {index + 1}
+                </p>
+                {slide.caption ? (
+                  <p className="mt-0.5 truncate text-zinc-500">{slide.caption}</p>
+                ) : null}
+              </div>
+            </div>
+          );
+          return (
+            <div key={sortId}>
+              {innerSort.wrapSlideItem(sortId, index, card)}
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
   return <HomeHeroSlider slides={slides} />;
 }
 
-function HomeHeroSection({ tenant, plan }: Pick<HomeBlockRenderProps, "tenant" | "plan">) {
+function HomeHeroSection({
+  tenant,
+  plan,
+  editMode,
+  innerSort,
+  heroBlockSelected,
+}: Pick<HomeBlockRenderProps, "tenant" | "plan" | "editMode" | "innerSort"> & {
+  heroBlockSelected?: boolean;
+}) {
   const menu = navPages(plan, tenant);
   const hasExtras = menu.length > 0;
   const { home } = plan;
+  const ctaMenu = menu.slice(0, 3);
+
+  const renderCta = (p: (typeof menu)[0], index: number) => {
+    const link = (
+      <Link
+        href={`/t/${tenant.slug}/${p.path}`}
+        className={
+          p.type === "module" && p.moduleId === "booking"
+            ? "inline-flex w-full rounded-xl px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:opacity-90"
+            : "inline-flex w-full rounded-xl border border-zinc-300 bg-white px-5 py-2.5 text-sm font-semibold text-zinc-800 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+        }
+        style={
+          p.type === "module" && p.moduleId === "booking"
+            ? { backgroundColor: "var(--tenant-accent)" }
+            : undefined
+        }
+        {...(editMode
+          ? { onClick: (e: React.MouseEvent) => e.preventDefault() }
+          : {})}
+      >
+        {p.label}
+      </Link>
+    );
+
+    if (editMode && innerSort && heroBlockSelected) {
+      const sortId = innerSort.navItemIds[index];
+      if (sortId) {
+        return innerSort.wrapNavItem(sortId, p.id, link);
+      }
+    }
+    return link;
+  };
 
   return (
     <section className="relative overflow-hidden rounded-3xl border border-zinc-200/80 bg-gradient-to-br from-zinc-50 via-white to-emerald-50/40 px-6 py-12 shadow-sm dark:border-zinc-800 dark:from-zinc-900 dark:via-zinc-950 dark:to-emerald-950/20 sm:px-10 sm:py-16">
@@ -68,24 +156,11 @@ function HomeHeroSection({ tenant, plan }: Pick<HomeBlockRenderProps, "tenant" |
           {home.intro}
         </p>
         {hasExtras ? (
-          <div className="mt-8 flex flex-wrap gap-3">
-            {menu.slice(0, 3).map((p) => (
-              <Link
-                key={p.id}
-                href={`/t/${tenant.slug}/${p.path}`}
-                className={
-                  p.type === "module" && p.moduleId === "booking"
-                    ? "inline-flex rounded-xl px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:opacity-90"
-                    : "inline-flex rounded-xl border border-zinc-300 bg-white px-5 py-2.5 text-sm font-semibold text-zinc-800 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
-                }
-                style={
-                  p.type === "module" && p.moduleId === "booking"
-                    ? { backgroundColor: "var(--tenant-accent)" }
-                    : undefined
-                }
-              >
-                {p.label}
-              </Link>
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+            {ctaMenu.map((p, index) => (
+              <div key={p.id} className="min-w-[8rem] flex-1 sm:flex-none">
+                {renderCta(p, index)}
+              </div>
             ))}
           </div>
         ) : null}
@@ -94,7 +169,15 @@ function HomeHeroSection({ tenant, plan }: Pick<HomeBlockRenderProps, "tenant" |
   );
 }
 
-function HomeServicesSection({ tenant, plan }: Pick<HomeBlockRenderProps, "tenant" | "plan">) {
+function HomeServicesSection({
+  tenant,
+  plan,
+  editMode,
+  innerSort,
+  servicesBlockSelected,
+}: Pick<HomeBlockRenderProps, "tenant" | "plan" | "editMode" | "innerSort"> & {
+  servicesBlockSelected?: boolean;
+}) {
   const menu = navPages(plan, tenant);
   const hasExtras = menu.length > 0;
 
@@ -113,11 +196,14 @@ function HomeServicesSection({ tenant, plan }: Pick<HomeBlockRenderProps, "tenan
     <section className="space-y-4">
       <SectionTitle>이용 가능한 서비스</SectionTitle>
       <ul className="grid gap-4 sm:grid-cols-2">
-        {menu.map((p) => (
-          <li key={p.id}>
+        {menu.map((p, index) => {
+          const card = (
             <Link
               href={`/t/${tenant.slug}/${p.path}`}
               className="group flex h-full flex-col rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm transition hover:border-emerald-300/80 hover:shadow-md dark:border-zinc-800 dark:bg-zinc-900/40 dark:hover:border-emerald-800/60"
+              {...(editMode
+                ? { onClick: (e: React.MouseEvent) => e.preventDefault() }
+                : {})}
             >
               <span className="text-base font-medium text-zinc-900 group-hover:text-emerald-800 dark:text-zinc-100 dark:group-hover:text-emerald-300">
                 {p.label}
@@ -137,8 +223,18 @@ function HomeServicesSection({ tenant, plan }: Pick<HomeBlockRenderProps, "tenan
                 이동 →
               </span>
             </Link>
-          </li>
-        ))}
+          );
+
+          const sortId = innerSort?.navItemIds[index];
+          const wrapped =
+            editMode && innerSort && servicesBlockSelected && sortId
+              ? innerSort.wrapNavItem(sortId, p.id, card)
+              : card;
+
+          return (
+            <li key={p.id}>{wrapped}</li>
+          );
+        })}
       </ul>
     </section>
   );
@@ -148,13 +244,37 @@ function renderBlockContent(
   type: HomeBlockType,
   props: HomeBlockRenderProps,
 ): React.ReactNode {
+  const selected = props.selectedBlock === type;
   switch (type) {
     case "slides":
-      return <HomeSlidesSection plan={props.plan} editMode={props.editMode} />;
+      return (
+        <HomeSlidesSection
+          plan={props.plan}
+          editMode={props.editMode}
+          innerSort={props.innerSort}
+          slidesBlockSelected={selected}
+        />
+      );
     case "hero":
-      return <HomeHeroSection tenant={props.tenant} plan={props.plan} />;
+      return (
+        <HomeHeroSection
+          tenant={props.tenant}
+          plan={props.plan}
+          editMode={props.editMode}
+          innerSort={props.innerSort}
+          heroBlockSelected={selected}
+        />
+      );
     case "services":
-      return <HomeServicesSection tenant={props.tenant} plan={props.plan} />;
+      return (
+        <HomeServicesSection
+          tenant={props.tenant}
+          plan={props.plan}
+          editMode={props.editMode}
+          innerSort={props.innerSort}
+          servicesBlockSelected={selected}
+        />
+      );
   }
 }
 
@@ -165,6 +285,7 @@ export function TenantPublicHome({
   selectedBlock = null,
   onSelectBlock,
   wrapBlock,
+  innerSort,
 }: {
   tenant: Tenant;
   plan: SitePlan;
@@ -172,6 +293,7 @@ export function TenantPublicHome({
   selectedBlock?: HomeBlockType | null;
   onSelectBlock?: (id: HomeBlockType) => void;
   wrapBlock?: (id: HomeBlockType, label: string, node: React.ReactNode) => React.ReactNode;
+  innerSort?: HomeBlockRenderProps["innerSort"];
 }) {
   const props: HomeBlockRenderProps = {
     tenant,
@@ -180,6 +302,7 @@ export function TenantPublicHome({
     selectedBlock,
     onSelectBlock,
     wrapBlock,
+    innerSort,
   };
 
   const blocks = sortedHomeBlocks(plan).filter((b) => b.visible || editMode);

@@ -20,7 +20,7 @@ export function TenantHubNav({
 
   return (
     <nav
-      className="flex gap-1 overflow-x-auto border-b border-zinc-200 dark:border-zinc-800"
+      className="flex flex-wrap gap-1.5 rounded-xl border border-border bg-card-muted/50 p-1.5"
       aria-label="사이트 관리"
     >
       {tabs.map((tab) => {
@@ -29,11 +29,12 @@ export function TenantHubNav({
           <Tooltip key={tab.id} content={tab.hint} side="bottom" className="shrink-0">
             <Link
               href={tab.href}
+              aria-current={active ? "page" : undefined}
               className={cn(
-                "block border-b-2 px-3 py-2.5 text-sm font-medium transition-colors",
+                "block rounded-lg px-3.5 py-2 text-sm font-medium transition-colors",
                 active
-                  ? "border-emerald-600 text-emerald-800 dark:border-emerald-500 dark:text-emerald-300"
-                  : "border-transparent text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100",
+                  ? "bg-primary text-primary-foreground shadow-sm"
+                  : "text-muted-foreground hover:bg-card hover:text-foreground",
               )}
             >
               {tab.label}

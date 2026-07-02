@@ -11,6 +11,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Leaf } from "lucide-react";
 
 export default async function SignupPage({
   searchParams,
@@ -20,15 +21,19 @@ export default async function SignupPage({
   const { error } = await searchParams;
 
   return (
-    <div className="flex min-h-full flex-1 items-center justify-center px-4 py-16">
-      <Card className="w-full max-w-sm border-zinc-200/80 shadow-lg dark:border-zinc-800">
-        <CardHeader className="space-y-1 text-center">
+    <div className="relative flex min-h-full flex-1 items-center justify-center bg-background px-4 py-16">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(232,237,227,0.45)_0%,_transparent_50%)]" />
+      <Card className="relative w-full max-w-sm border-border shadow-lg">
+        <CardHeader className="space-y-3 text-center">
+          <div className="mx-auto flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <Leaf className="size-6" aria-hidden />
+          </div>
           <CardTitle className="text-xl tracking-tight">회원가입</CardTitle>
           <CardDescription>Tenant Forge 계정을 만듭니다.</CardDescription>
         </CardHeader>
         <CardContent>
           {error === "required" && (
-            <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-100">
+            <p className="mb-4 rounded-lg border border-warning/30 bg-warning-muted px-3 py-2 text-sm">
               필수 항목을 입력하세요.
             </p>
           )}
@@ -63,10 +68,7 @@ export default async function SignupPage({
           </form>
         </CardContent>
         <CardFooter className="justify-center text-sm">
-          <Link
-            href="/login"
-            className="text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
-          >
+          <Link href="/login" className="text-muted-foreground hover:text-foreground">
             이미 계정이 있으신가요? 로그인
           </Link>
         </CardFooter>

@@ -1,5 +1,6 @@
 import { prisma } from "./db";
 import { formatDbId, parseDbId } from "./db-id";
+import type { DbTx } from "./prisma-types";
 import {
   buildSlotAvailability,
   formatTime24,
@@ -57,6 +58,29 @@ function mapEntry(row: {
     teamCount: row.teamCount,
     createdAt: row.createdAt.toISOString(),
   };
+}
+
+class BookingCapacityError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "BookingCapacityError";
+  }
+}
+
+async function sumBookedTeamsForSlotLocked(
+  tx: DbTx,
+  tenantId: bigint,
+  slotStart: Date,
+): Promise<number> {
+  const rows = await tx.$queryRaw<Array<{ total: bigint | number | null }>>`
+    SELECT COALESCE(SUM(team_count), 0) AS total
+    FROM booking_entry
+    WHERE tenant_id = ${tenantId}
+      AND slot_start = ${slotStart}
+      AND use_yn = 'Y'
+    FOR UPDATE
+  `;
+  return Number(rows[0]?.total ?? 0);
 }
 
 export async function countBookedTeamsBySlot(
@@ -159,23 +183,32 @@ export async function createBookingEntry(input: {
     1,
     Math.min(input.teamCount ?? 1, input.settings.maxTeamsPerSlot),
   );
-  const booked = await countBookedTeamsBySlot(input.tenantId, input.dateYmd);
-  const current = booked.get(input.time) ?? 0;
-  if (current + teamCount > input.settings.maxTeamsPerSlot) {
-    return { ok: false, error: "해당 시간은 마감되었습니다." };
+
+  try {
+    const row = await prisma.$transaction(async (tx) => {
+      const current = await sumBookedTeamsForSlotLocked(tx, tid, slotStart);
+      if (current + teamCount > input.settings.maxTeamsPerSlot) {
+        throw new BookingCapacityError("해당 시간은 마감되었습니다.");
+      }
+
+      return tx.bookingEntry.create({
+        data: {
+          tenantId: tid,
+          slotStart,
+          guestName: name.slice(0, 100),
+          guestPhone: input.guestPhone?.trim().slice(0, 30) || null,
+          teamCount,
+        },
+      });
+    });
+
+    return { ok: true, entry: mapEntry(row) };
+  } catch (err) {
+    if (err instanceof BookingCapacityError) {
+      return { ok: false, error: err.message };
+    }
+    throw err;
   }
-
-  const row = await prisma.bookingEntry.create({
-    data: {
-      tenantId: tid,
-      slotStart,
-      guestName: name.slice(0, 100),
-      guestPhone: input.guestPhone?.trim().slice(0, 30) || null,
-      teamCount,
-    },
-  });
-
-  return { ok: true, entry: mapEntry(row) };
 }
 
 export async function cancelBookingEntry(

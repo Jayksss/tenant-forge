@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { Geist_Mono } from "next/font/google";
+import Script from "next/script";
 import { themeInitScript } from "@/lib/theme";
 import "./globals.css";
 
@@ -36,10 +37,12 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${pretendard.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript() }} />
-      </head>
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        <Script id="tenant-forge-theme-init" strategy="beforeInteractive">
+          {themeInitScript()}
+        </Script>
+        {children}
+      </body>
     </html>
   );
 }

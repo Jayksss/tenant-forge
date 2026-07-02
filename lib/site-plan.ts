@@ -22,9 +22,23 @@ export const HOME_BLOCK_TYPES: HomeBlockType[] = ["slides", "hero", "services"];
 
 /** 메인 화면 슬라이드 한 장 (이미지 주소만 넣으면 됨) */
 export type HomeSlide = {
+  /** 편집기 드래그 정렬용 안정 ID */
+  id?: string;
   url: string;
   caption?: string;
 };
+
+function newSlideId(): string {
+  return `sl-${Math.random().toString(36).slice(2, 11)}`;
+}
+
+export function ensureSlideIds(slides: HomeSlide[]): HomeSlide[] {
+  return slides.map((slide, index) =>
+    slide.id?.trim()
+      ? slide
+      : { ...slide, id: newSlideId() + (index > 0 ? `-${index}` : "") },
+  );
+}
 
 export const MAX_HOME_SLIDES = 8;
 
@@ -106,6 +120,55 @@ export function reorderHomeBlocks(
     .filter((b): b is HomeBlock => b !== null);
 }
 
+export function reorderSlides(
+  slides: HomeSlide[],
+  fromIndex: number,
+  toIndex: number,
+): HomeSlide[] {
+  if (
+    fromIndex < 0 ||
+    toIndex < 0 ||
+    fromIndex >= slides.length ||
+    toIndex >= slides.length ||
+    fromIndex === toIndex
+  ) {
+    return slides;
+  }
+  const next = [...slides];
+  const [moved] = next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, moved);
+  return next;
+}
+
+/** 메뉴(네비) 페이지 순서 변경. orderedNavIds는 바꿀 앞쪽 순서 또는 전체 nav id 목록 */
+export function reorderNavPagesInPlan(
+  plan: SitePlan,
+  tenant: Tenant,
+  orderedNavIds: string[],
+): SitePlan {
+  const navList = navPages(plan, tenant);
+  const allNavIds = navList.map((p) => p.id);
+  const finalNavIds =
+    orderedNavIds.length >= allNavIds.length
+      ? orderedNavIds
+      : [
+          ...orderedNavIds,
+          ...allNavIds.filter((id) => !orderedNavIds.includes(id)),
+        ];
+
+  const minNavOrder = navList.length
+    ? Math.min(...navList.map((p) => p.order))
+    : 0;
+  const orderMap = new Map(finalNavIds.map((id, i) => [id, minNavOrder + i]));
+
+  return {
+    ...plan,
+    pages: plan.pages.map((p) =>
+      orderMap.has(p.id) ? { ...p, order: orderMap.get(p.id)! } : p,
+    ),
+  };
+}
+
 /** http(s) 이미지 주소만 허용 */
 export function sanitizeImageUrl(raw: string): string | null {
   const s = raw.trim();
@@ -127,7 +190,9 @@ export function parseHomeSlides(raw: unknown): HomeSlide[] {
     const url = sanitizeImageUrl(String((item as HomeSlide).url ?? ""));
     if (!url) continue;
     const caption = (item as HomeSlide).caption;
+    const rawId = (item as HomeSlide).id;
     out.push({
+      id: typeof rawId === "string" && rawId.trim() ? rawId.trim() : newSlideId(),
       url,
       caption:
         typeof caption === "string" && caption.trim()

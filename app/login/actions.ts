@@ -4,14 +4,10 @@ import { redirect } from "next/navigation";
 import { setPlatformUser } from "@/lib/platform-session";
 
 export async function loginAction(formData: FormData): Promise<void> {
-  const email = String(formData.get("email") ?? "").trim();
-  const password = String(formData.get("password") ?? "");
+  const rawEmail = String(formData.get("email") ?? "").trim();
+  const email = rawEmail || "demo@tenant-forge.local";
+  const name = email.includes("@") ? email.split("@")[0] || "Demo" : email || "Demo";
 
-  if (!email || !password) {
-    redirect("/login?error=required");
-  }
-
-  const name = email.split("@")[0] || "User";
   await setPlatformUser({ email, name });
   redirect("/dashboard");
 }

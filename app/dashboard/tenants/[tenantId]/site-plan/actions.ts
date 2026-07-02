@@ -9,9 +9,12 @@ import { sanitizeSitePagePath } from "@/lib/tenant-slug";
 
 function revalidateTenant(tenantId: string, slug: string) {
   revalidatePath(`/dashboard/tenants/${tenantId}`);
+  revalidatePath(`/dashboard/tenants/${tenantId}/design`);
   revalidatePath(`/dashboard/tenants/${tenantId}/site-plan`);
   revalidatePath(`/dashboard/tenants/${tenantId}/editor`);
   revalidatePath(`/dashboard/tenants/${tenantId}/preview`);
+  revalidatePath(`/dashboard/tenants/${tenantId}/publish`);
+  revalidatePath(`/dashboard/tenants/${tenantId}/booking`);
   revalidatePath(`/t/${slug}`, "layout");
 }
 
@@ -32,12 +35,26 @@ export async function saveSitePlanAction(formData: FormData): Promise<void> {
     }
   }
 
+  const headlineRaw = formData.get("headline");
+  const subheadlineRaw = formData.get("subheadline");
+  const introRaw = formData.get("intro");
+
   const plan: SitePlan = {
+    ...tenant.sitePlan,
     version: 1,
     home: {
-      headline: String(formData.get("headline") ?? "").trim(),
-      subheadline: String(formData.get("subheadline") ?? "").trim(),
-      intro: String(formData.get("intro") ?? "").trim(),
+      headline:
+        headlineRaw != null
+          ? String(headlineRaw).trim()
+          : tenant.sitePlan.home.headline,
+      subheadline:
+        subheadlineRaw != null
+          ? String(subheadlineRaw).trim()
+          : tenant.sitePlan.home.subheadline,
+      intro:
+        introRaw != null
+          ? String(introRaw).trim()
+          : tenant.sitePlan.home.intro,
       slides: homeSlides,
       blocks: tenant.sitePlan.home.blocks,
     },
@@ -63,6 +80,7 @@ export async function saveSitePlanAction(formData: FormData): Promise<void> {
   if (!updated) return;
 
   revalidateTenant(tenantId, updated.slug);
+  redirect(`/dashboard/tenants/${tenantId}/design?saved=1`);
 }
 
 export async function addCustomPageAction(formData: FormData): Promise<void> {
