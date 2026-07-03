@@ -12,20 +12,40 @@ import {
   createBookingEntry,
   getSlotAvailabilityForDate,
   getStoreBusinessHours,
-  listBookingEntries,
   listBookingsByMemberEmail,
   lookupGuestBookingsByPhone,
   type BookingEntryRecord,
   type BookingSlotAvailability,
 } from "@/lib/booking";
 import { isDateBlocked, isPastDateYmd } from "@/lib/booking-settings";
+import {
+  guardPublicMutation,
+  guardPublicRead,
+} from "@/lib/security/public-guard";
+import { PUBLIC_RATE_LIMITS } from "@/lib/security/rate-limit";
+import {
+  validateBookingDateQuery,
+  validateBookingLookupPhone,
+  validateBookingSubmitInput,
+} from "@/lib/validation/booking-public";
 import { getTenantMemberSession } from "@/lib/tenant-member-session";
 import { getTenantBySlug } from "@/lib/tenant-store";
+import { notifyBookingOwner } from "@/lib/notifications/booking-owner";
 
 export async function fetchBookingSlotsAction(
   tenantSlug: string,
   dateYmd: string,
 ): Promise<{ ok: true; slots: BookingSlotAvailability[] } | { ok: false; error: string }> {
+  const dateCheck = validateBookingDateQuery(dateYmd);
+  if (!dateCheck.ok) return dateCheck;
+
+  const guard = await guardPublicRead({
+    scope: "booking:slots",
+    tenantSlug,
+    rateLimit: PUBLIC_RATE_LIMITS.bookingSlots,
+  });
+  if (!guard.ok) return { ok: false, error: guard.error };
+
   const tenant = await getTenantBySlug(tenantSlug);
   if (!tenant?.modules.booking) {
     return { ok: false, error: "예약 기능이 꺼져 있습니다." };
@@ -37,21 +57,21 @@ export async function fetchBookingSlotsAction(
     return { ok: false, error: "예약하려면 로그인이 필요합니다." };
   }
 
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateYmd)) {
-    return { ok: false, error: "날짜 형식이 올바르지 않습니다." };
-  }
-
-  if (isPastDateYmd(dateYmd)) {
+  if (isPastDateYmd(dateCheck.value)) {
     return { ok: false, error: "지난 날짜는 선택할 수 없습니다." };
   }
 
   const settings = getStoreBusinessHours(tenant);
 
-  if (isDateBlocked(dateYmd, settings)) {
+  if (isDateBlocked(dateCheck.value, settings)) {
     return { ok: false, error: "예약을 받지 않는 날짜입니다." };
   }
 
-  const slots = await getSlotAvailabilityForDate(tenant.id, settings, dateYmd);
+  const slots = await getSlotAvailabilityForDate(
+    tenant.id,
+    settings,
+    dateCheck.value,
+  );
   return { ok: true, slots };
 }
 
@@ -59,11 +79,24 @@ export async function submitBookingAction(formData: FormData): Promise<{
   ok: boolean;
   error?: string;
 }> {
-  const tenantSlug = String(formData.get("tenantSlug") ?? "");
-  const dateYmd = String(formData.get("dateYmd") ?? "");
-  const time = String(formData.get("time") ?? "");
-  const guestName = String(formData.get("guestName") ?? "");
-  const guestPhone = String(formData.get("guestPhone") ?? "");
+  const parsed = validateBookingSubmitInput({
+    tenantSlug: String(formData.get("tenantSlug") ?? ""),
+    dateYmd: String(formData.get("dateYmd") ?? ""),
+    time: String(formData.get("time") ?? ""),
+    guestName: String(formData.get("guestName") ?? ""),
+    guestPhone: String(formData.get("guestPhone") ?? ""),
+  });
+  if (!parsed.ok) return parsed;
+
+  const guard = await guardPublicMutation({
+    scope: "booking:submit",
+    tenantSlug: parsed.value.tenantSlug,
+    formData,
+    rateLimit: PUBLIC_RATE_LIMITS.bookingSubmit,
+  });
+  if (!guard.ok) return { ok: false, error: guard.error };
+
+  const { tenantSlug, dateYmd, time, guestName, guestPhone } = parsed.value;
 
   const tenant = await getTenantBySlug(tenantSlug);
   if (!tenant?.modules.booking) {
@@ -97,6 +130,8 @@ export async function submitBookingAction(formData: FormData): Promise<{
 
   if (!result.ok) return result;
 
+  await notifyBookingOwner(tenant, "created", result.entry);
+
   revalidatePath(`/t/${tenantSlug}/booking`);
   return { ok: true };
 }
@@ -108,7 +143,15 @@ export async function lookupGuestBookingsAction(formData: FormData): Promise<{
   demo?: boolean;
 }> {
   const tenantSlug = String(formData.get("tenantSlug") ?? "");
-  const guestPhone = String(formData.get("guestPhone") ?? "").trim();
+  const guestPhoneRaw = String(formData.get("guestPhone") ?? "");
+
+  const guard = await guardPublicMutation({
+    scope: "booking:lookup",
+    tenantSlug,
+    formData,
+    rateLimit: PUBLIC_RATE_LIMITS.bookingLookup,
+  });
+  if (!guard.ok) return { ok: false, error: guard.error };
 
   const tenant = await getTenantBySlug(tenantSlug);
   if (!tenant?.modules.booking) {
@@ -120,13 +163,23 @@ export async function lookupGuestBookingsAction(formData: FormData): Promise<{
     return { ok: false, error: "비회원 예약 확인을 사용하지 않습니다." };
   }
 
-  // 데모: 연락처 없이 조회 시 최근 예약 목록 표시
-  if (!guestPhone) {
+  const phoneTrim = guestPhoneRaw.trim();
+  if (!phoneTrim) {
+    if (process.env.NODE_ENV === "production") {
+      return { ok: false, error: "연락처를 입력해 주세요." };
+    }
+    const { listBookingEntries } = await import("@/lib/booking");
     const entries = await listBookingEntries(tenant.id, 10);
     return { ok: true, entries, demo: true };
   }
 
-  const entries = await lookupGuestBookingsByPhone(tenant.id, guestPhone);
+  const phoneCheck = validateBookingLookupPhone(phoneTrim);
+  if (!phoneCheck.ok) return phoneCheck;
+
+  const entries = await lookupGuestBookingsByPhone(
+    tenant.id,
+    phoneCheck.value,
+  );
   if (entries.length === 0) {
     return { ok: false, error: "일치하는 예약 내역이 없습니다." };
   }

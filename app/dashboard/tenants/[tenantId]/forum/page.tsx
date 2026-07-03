@@ -1,13 +1,18 @@
 import { notFound } from "next/navigation";
 import { getTenantById } from "@/lib/tenant-store";
 import { ForumAdminSection } from "@/components/dashboard/forum-admin-section";
+import { parseForumPage } from "@/lib/forum";
 
 export const dynamic = "force-dynamic";
 
-type Props = { params: Promise<{ tenantId: string }> };
+type Props = {
+  params: Promise<{ tenantId: string }>;
+  searchParams: Promise<{ page?: string }>;
+};
 
-export default async function TenantForumPage({ params }: Props) {
+export default async function TenantForumPage({ params, searchParams }: Props) {
   const { tenantId } = await params;
+  const { page } = await searchParams;
   const tenant = await getTenantById(tenantId);
   if (!tenant) notFound();
 
@@ -26,5 +31,7 @@ export default async function TenantForumPage({ params }: Props) {
     );
   }
 
-  return <ForumAdminSection tenant={tenant} />;
+  return (
+    <ForumAdminSection tenant={tenant} page={parseForumPage(page)} />
+  );
 }

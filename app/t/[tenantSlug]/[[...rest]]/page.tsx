@@ -18,6 +18,7 @@ import {
   listBookingsByMemberEmail,
 } from "@/lib/booking";
 import { getAccessSettings, allowsMemberBooking } from "@/lib/access-settings";
+import { getPortalCsrfToken } from "@/lib/security/csrf";
 import { getTenantMemberSession } from "@/lib/tenant-member-session";
 import { CustomPageContent } from "@/components/tenant-site/custom-page";
 import { TenantDraftGate } from "@/components/tenant-site/tenant-draft-gate";
@@ -27,7 +28,7 @@ export const revalidate = 0;
 
 type Props = {
   params: Promise<{ tenantSlug: string; rest?: string[] }>;
-  searchParams: Promise<{ tfPreview?: string; page?: string }>;
+  searchParams: Promise<{ tfPreview?: string; page?: string; error?: string }>;
 };
 
 export default async function TenantSitePage({ params, searchParams }: Props) {
@@ -66,13 +67,26 @@ export default async function TenantSitePage({ params, searchParams }: Props) {
   if (isModuleId(key) && tenant.modules[key]) {
     if (key === "forum") {
       return (
-        <ForumPublic tenant={tenant} page={parseForumPage(sp.page)} />
+        <ForumPublic
+          tenant={tenant}
+          page={parseForumPage(sp.page)}
+          error={sp.error}
+        />
       );
     }
     if (key === "members") return <MembersPublic tenant={tenant} />;
     if (key === "booking") {
       const access = getAccessSettings(tenant);
       const memberSession = await getTenantMemberSession(tenant.slug);
+      const csrfToken = await getPortalCsrfToken(tenant.slug);
+      if (!csrfToken) {
+        return (
+          <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-6 text-sm text-amber-900">
+            보안 토큰을 불러오지 못했습니다. 쿠키를 허용한 뒤 페이지를 새로고침해
+            주세요.
+          </p>
+        );
+      }
       const memberBookings =
         memberSession && allowsMemberBooking(access)
           ? await listBookingsByMemberEmail(tenant.id, memberSession.email)
@@ -84,6 +98,7 @@ export default async function TenantSitePage({ params, searchParams }: Props) {
           access={access}
           memberSession={memberSession}
           memberBookings={memberBookings}
+          csrfToken={csrfToken}
         />
       );
     }

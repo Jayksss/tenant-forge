@@ -13,12 +13,19 @@ import {
 } from "@/components/ui/card";
 import { Leaf } from "lucide-react";
 
+const ERROR_MESSAGES: Record<string, string> = {
+  required: "필수 항목을 입력하세요.",
+  weak_password: "비밀번호는 8자 이상이어야 합니다.",
+  email_taken: "이미 사용 중인 이메일입니다.",
+};
+
 export default async function SignupPage({
   searchParams,
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
   const { error } = await searchParams;
+  const errorMessage = error ? ERROR_MESSAGES[error] ?? "가입에 실패했습니다." : null;
 
   return (
     <div className="relative flex min-h-full flex-1 items-center justify-center bg-background px-4 py-16">
@@ -32,9 +39,9 @@ export default async function SignupPage({
           <CardDescription>Tenant Forge 계정을 만듭니다.</CardDescription>
         </CardHeader>
         <CardContent>
-          {error === "required" && (
+          {errorMessage && (
             <p className="mb-4 rounded-lg border border-warning/30 bg-warning-muted px-3 py-2 text-sm">
-              필수 항목을 입력하세요.
+              {errorMessage}
             </p>
           )}
           <form action={signupAction} className="space-y-4">
@@ -59,8 +66,10 @@ export default async function SignupPage({
                 name="password"
                 type="password"
                 autoComplete="new-password"
+                minLength={8}
                 required
               />
+              <p className="text-xs text-muted-foreground">8자 이상</p>
             </div>
             <Button type="submit" className="w-full" variant="primary">
               가입하기

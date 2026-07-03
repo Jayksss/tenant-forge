@@ -1,12 +1,25 @@
 import { NextResponse } from "next/server";
 import { createTenant, listTenants } from "@/lib/tenant-store";
+import {
+  requirePlatformApiOrigin,
+  requirePlatformApiUser,
+} from "@/lib/security/require-platform-api";
 
 export async function GET() {
+  const auth = await requirePlatformApiUser();
+  if (auth instanceof NextResponse) return auth;
+
   const tenants = await listTenants();
   return NextResponse.json({ tenants });
 }
 
 export async function POST(request: Request) {
+  const origin = requirePlatformApiOrigin(request);
+  if (origin instanceof NextResponse) return origin;
+
+  const auth = await requirePlatformApiUser();
+  if (auth instanceof NextResponse) return auth;
+
   let body: unknown;
   try {
     body = await request.json();

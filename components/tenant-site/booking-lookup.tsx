@@ -74,9 +74,10 @@ export function MemberBookingLookup({ email, entries }: MemberLookupProps) {
 
 type GuestLookupProps = {
   tenant: Tenant;
+  csrfToken: string;
 };
 
-export function GuestBookingLookup({ tenant }: GuestLookupProps) {
+export function GuestBookingLookup({ tenant, csrfToken }: GuestLookupProps) {
   const [phone, setPhone] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [demo, setDemo] = useState(false);
@@ -89,6 +90,7 @@ export function GuestBookingLookup({ tenant }: GuestLookupProps) {
     setEntries(null);
 
     const fd = new FormData();
+    fd.set("csrfToken", csrfToken);
     fd.set("tenantSlug", tenant.slug);
     fd.set("guestPhone", phone);
 
@@ -155,11 +157,13 @@ function BookingLookupPanel({
   memberSession,
   memberBookings,
   guestLookup,
+  csrfToken,
 }: {
   tenant: Tenant;
   memberSession: { email: string } | null;
   memberBookings: BookingEntryRecord[];
   guestLookup: boolean;
+  csrfToken: string;
 }) {
   if (memberSession) {
     return (
@@ -167,7 +171,7 @@ function BookingLookupPanel({
     );
   }
   if (guestLookup) {
-    return <GuestBookingLookup tenant={tenant} />;
+    return <GuestBookingLookup tenant={tenant} csrfToken={csrfToken} />;
   }
   return null;
 }

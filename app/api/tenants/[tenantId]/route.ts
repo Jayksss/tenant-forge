@@ -1,25 +1,36 @@
 import { NextResponse } from "next/server";
 import {
   deleteTenant,
-  getTenantById,
   setTenantModules,
   updateTenantProfile,
 } from "@/lib/tenant-store";
 import { MODULE_IDS, type ModuleId } from "@/lib/modules";
 import type { TenantStatus } from "@/lib/tenant-types";
+import {
+  requirePlatformApiOrigin,
+  requirePlatformApiUser,
+} from "@/lib/security/require-platform-api";
+import { requireTenantById } from "@/lib/tenant-api";
 
 type Ctx = { params: Promise<{ tenantId: string }> };
 
 export async function GET(_request: Request, context: Ctx) {
+  const auth = await requirePlatformApiUser();
+  if (auth instanceof NextResponse) return auth;
+
   const { tenantId } = await context.params;
-  const tenant = await getTenantById(tenantId);
-  if (!tenant) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  }
+  const tenant = await requireTenantById(tenantId);
+  if (tenant instanceof NextResponse) return tenant;
   return NextResponse.json({ tenant });
 }
 
 export async function PATCH(request: Request, context: Ctx) {
+  const origin = requirePlatformApiOrigin(request);
+  if (origin instanceof NextResponse) return origin;
+
+  const auth = await requirePlatformApiUser();
+  if (auth instanceof NextResponse) return auth;
+
   const { tenantId } = await context.params;
   let body: unknown;
   try {
@@ -32,10 +43,8 @@ export async function PATCH(request: Request, context: Ctx) {
   }
 
   const record = body as Record<string, unknown>;
-  let tenant = await getTenantById(tenantId);
-  if (!tenant) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  }
+  let tenant = await requireTenantById(tenantId);
+  if (tenant instanceof NextResponse) return tenant;
 
   if (record.modules && typeof record.modules === "object") {
     const partial: Partial<Record<ModuleId, boolean>> = {};
@@ -73,8 +82,17 @@ export async function PATCH(request: Request, context: Ctx) {
   return NextResponse.json({ tenant });
 }
 
-export async function DELETE(_request: Request, context: Ctx) {
+export async function DELETE(request: Request, context: Ctx) {
+  const origin = requirePlatformApiOrigin(request);
+  if (origin instanceof NextResponse) return origin;
+
+  const auth = await requirePlatformApiUser();
+  if (auth instanceof NextResponse) return auth;
+
   const { tenantId } = await context.params;
+  const tenant = await requireTenantById(tenantId);
+  if (tenant instanceof NextResponse) return tenant;
+
   const ok = await deleteTenant(tenantId);
   if (!ok) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });

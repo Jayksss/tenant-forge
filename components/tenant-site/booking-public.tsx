@@ -30,6 +30,7 @@ type Props = {
   access: SiteAccessSettings;
   memberSession: TenantMemberSession | null;
   memberBookings: BookingEntryRecord[];
+  csrfToken: string;
 };
 
 type TabId = "book" | "lookup";
@@ -130,6 +131,7 @@ export function BookingPublic({
   access,
   memberSession,
   memberBookings,
+  csrfToken,
 }: Props) {
   const guestAllowed = allowsGuestBooking(access);
   const memberAllowed = allowsMemberBooking(access);
@@ -281,6 +283,7 @@ export function BookingPublic({
     setMessage(null);
 
     const fd = new FormData();
+    fd.set("csrfToken", csrfToken);
     fd.set("tenantSlug", tenant.slug);
     fd.set("dateYmd", formatDateYmd(selectedDate));
     fd.set("time", selectedTime);
@@ -402,6 +405,7 @@ export function BookingPublic({
             memberSession={memberSession}
             memberBookings={memberBookings}
             guestLookup={showGuestLookup}
+            csrfToken={csrfToken}
           />
         </section>
       ) : canBook && tab === "book" ? (
@@ -571,7 +575,7 @@ export function BookingPublic({
                       : "선택 가능한 시간이 없습니다. (지난 시간·마감·예약 불가)"}
                   </p>
                 ) : (
-                  <div className="flex flex-wrap gap-2">
+                  <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-8">
                     {slots.map((slot) => {
                       const selectable = isSlotSelectable(slot);
                       return (
@@ -583,7 +587,7 @@ export function BookingPublic({
                             if (selectable) setSelectedTime(slot.time);
                           }}
                           className={cn(
-                            "min-w-[4.5rem] rounded-lg border px-3 py-2 text-sm font-medium transition",
+                            "flex min-h-[4.5rem] w-full flex-col items-center justify-center rounded-lg border px-2 py-2 text-sm font-medium transition",
                             !selectable &&
                               "cursor-not-allowed border-zinc-200 bg-zinc-100 text-zinc-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-500",
                             selectable &&

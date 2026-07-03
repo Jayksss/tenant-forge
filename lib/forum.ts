@@ -1,6 +1,13 @@
 import { prisma } from "./db";
-import { formatDbId, parseDbId } from "./db-id";
+import { formatDbId } from "./db-id";
 import type { DbTx } from "./prisma-types";
+import {
+  activeTenantChildWhere,
+  activeTenantWhere,
+  tenantChildWhere,
+  toChildDbId,
+  toTenantDbId,
+} from "./tenant-scope";
 import type { ForumPost } from "./tenant-types";
 function mapPost(row: {
   id: bigint;
@@ -24,7 +31,7 @@ function mapPost(row: {
 
 async function getDefaultBoardId(tx: DbTx, tenantId: bigint): Promise<bigint> {
   const existing = await tx.boardMaster.findFirst({
-    where: { tenantId, boardCode: "default", useYn: "Y" },
+    where: { ...activeTenantWhere(tenantId), boardCode: "default" },
   });
   if (existing) return existing.id;
 
@@ -39,7 +46,7 @@ async function getDefaultBoardId(tx: DbTx, tenantId: bigint): Promise<bigint> {
     return created.id;
   } catch {
     const raced = await tx.boardMaster.findFirst({
-      where: { tenantId, boardCode: "default", useYn: "Y" },
+      where: { ...activeTenantWhere(tenantId), boardCode: "default" },
     });
     if (raced) return raced.id;
     throw new Error("Failed to resolve default board");
@@ -62,11 +69,11 @@ export function parseForumPage(raw: string | undefined): number {
 }
 
 export async function listForumPosts(tenantId: string): Promise<ForumPost[]> {
-  const tid = parseDbId(tenantId);
+  const tid = toTenantDbId(tenantId);
   if (tid == null) return [];
 
   const rows = await prisma.forumPost.findMany({
-    where: { tenantId: tid, useYn: "Y" },
+    where: activeTenantWhere(tid),
     orderBy: { createdAt: "desc" },
   });
   return rows.map(mapPost);
@@ -77,7 +84,7 @@ export async function listForumPostsPaginated(
   page = 1,
   pageSize = FORUM_PAGE_SIZE,
 ): Promise<ForumPostListResult> {
-  const tid = parseDbId(tenantId);
+  const tid = toTenantDbId(tenantId);
   if (tid == null) {
     return { posts: [], total: 0, page: 1, pageSize, totalPages: 0 };
   }
@@ -85,9 +92,9 @@ export async function listForumPostsPaginated(
   const safePage = Math.max(1, Math.floor(page) || 1);
   const take = Math.min(Math.max(1, pageSize), 100);
 
-  const total = await prisma.forumPost.count({
-    where: { tenantId: tid, useYn: "Y" },
-  });
+  const where = activeTenantWhere(tid);
+
+  const total = await prisma.forumPost.count({ where });
 
   const totalPages = total === 0 ? 0 : Math.ceil(total / take);
   const currentPage =
@@ -95,7 +102,7 @@ export async function listForumPostsPaginated(
   const skip = (currentPage - 1) * take;
 
   const rows = await prisma.forumPost.findMany({
-    where: { tenantId: tid, useYn: "Y" },
+    where,
     orderBy: { createdAt: "desc" },
     skip,
     take,
@@ -114,12 +121,12 @@ export async function getForumPost(
   tenantId: string,
   postId: string,
 ): Promise<ForumPost | null> {
-  const tid = parseDbId(tenantId);
-  const pid = parseDbId(postId);
+  const tid = toTenantDbId(tenantId);
+  const pid = toChildDbId(postId);
   if (tid == null || pid == null) return null;
 
   const row = await prisma.forumPost.findFirst({
-    where: { id: pid, tenantId: tid, useYn: "Y" },
+    where: activeTenantChildWhere(tid, pid),
   });
   return row ? mapPost(row) : null;
 }
@@ -130,7 +137,7 @@ export async function createForumPost(
   body: string,
   writer?: { name?: string; memberEmail?: string },
 ): Promise<ForumPost> {
-  const tid = parseDbId(tenantId);
+  const tid = toTenantDbId(tenantId);
   if (tid == null) throw new Error("Invalid tenant id");
 
   const row = await prisma.$transaction(async (tx) => {
@@ -153,12 +160,12 @@ export async function deleteForumPost(
   tenantId: string,
   postId: string,
 ): Promise<boolean> {
-  const tid = parseDbId(tenantId);
-  const pid = parseDbId(postId);
+  const tid = toTenantDbId(tenantId);
+  const pid = toChildDbId(postId);
   if (tid == null || pid == null) return false;
 
   const result = await prisma.forumPost.deleteMany({
-    where: { id: pid, tenantId: tid },
+    where: tenantChildWhere(tid, pid),
   });
   return result.count > 0;
 }

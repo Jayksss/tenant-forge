@@ -1,12 +1,16 @@
 import { NextResponse } from "next/server";
 import { createTenant } from "@/lib/tenant-store";
-import { getPlatformUser } from "@/lib/platform-session";
+import {
+  requirePlatformApiOrigin,
+  requirePlatformApiUser,
+} from "@/lib/security/require-platform-api";
 
 export async function POST(request: Request) {
-  const user = await getPlatformUser();
-  if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const origin = requirePlatformApiOrigin(request);
+  if (origin instanceof NextResponse) return origin;
+
+  const user = await requirePlatformApiUser();
+  if (user instanceof NextResponse) return user;
 
   let body: {
     name?: string;

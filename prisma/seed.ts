@@ -8,11 +8,21 @@ import { serializeModules, defaultModulesRecord } from "../lib/tenant-modules-js
 
 import { defaultSitePlan, serializeSitePlan } from "../lib/site-plan";
 
+import { hashPassword } from "../lib/platform-auth/password";
+
 
 
 async function main() {
 
   console.log("Seeding MySQL tenant_forge (use 03-seed-demo.sql for fixed demo ids)...");
+
+
+
+  const adminEmail = "admin@tenant-forge.local";
+
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD ?? "changeme123";
+
+  const adminHash = await hashPassword(adminPassword);
 
 
 
@@ -88,6 +98,8 @@ async function main() {
     blockedSlotTimes: [],
     blockPublicHolidays: true,
     blockedDates: [],
+    ownerNotifyEnabled: false,
+    ownerNotifyPhone: null,
   };
 
   restaurantPlan.pages.push({
@@ -134,7 +146,45 @@ async function main() {
 
   await prisma.boardMaster.deleteMany();
 
+  await prisma.passwordResetToken.deleteMany();
+
+  await prisma.userSession.deleteMany();
+
   await prisma.tenant.deleteMany();
+
+
+
+  await prisma.user.upsert({
+
+    where: { email: adminEmail },
+
+    create: {
+
+      email: adminEmail,
+
+      name: "데모 관리자",
+
+      passwordHash: adminHash,
+
+      statusCode: "ACTIVE",
+
+      useYn: "Y",
+
+    },
+
+    update: {
+
+      name: "데모 관리자",
+
+      passwordHash: adminHash,
+
+      statusCode: "ACTIVE",
+
+      useYn: "Y",
+
+    },
+
+  });
 
 
 
@@ -277,6 +327,8 @@ async function main() {
 
 
   console.log("Seeded:", restaurant.slug, company.slug);
+
+  console.log(`Admin login: ${adminEmail} / (SEED_ADMIN_PASSWORD or changeme123)`);
 
 }
 

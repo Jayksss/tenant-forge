@@ -1,6 +1,6 @@
 import { createHash } from "crypto";
 import { prisma } from "./db";
-import { parseDbId } from "./db-id";
+import { toTenantDbId } from "./tenant-scope";
 
 export const BROWSER_CODES = [
   "CHROME",
@@ -110,7 +110,7 @@ export type RecordVisitInput = {
 };
 
 export async function recordVisit(input: RecordVisitInput): Promise<boolean> {
-  const tenantDbId = parseDbId(input.tenantId);
+  const tenantDbId = toTenantDbId(input.tenantId);
   const sessionKey = normalizeSessionKey(input.sessionKey);
   if (tenantDbId == null || !sessionKey) return false;
 
@@ -199,7 +199,7 @@ export async function getTenantAnalytics(
   tenantId: string,
   periodDays = 14,
 ): Promise<TenantAnalyticsSummary | null> {
-  const tenantDbId = parseDbId(tenantId);
+  const tenantDbId = toTenantDbId(tenantId);
   if (tenantDbId == null) return null;
 
   const days = Math.min(Math.max(periodDays, 7), 90);

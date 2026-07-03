@@ -26,6 +26,10 @@ export type BookingScheduleSettings = {
   blockPublicHolidays: boolean;
   /** 특정 날짜 예약 불가 (YYYY-MM-DD) */
   blockedDates: string[];
+  /** 사업주 카카오 알림 (예약 접수·취소) */
+  ownerNotifyEnabled: boolean;
+  /** 사업주 수신 연락처 (알림톡/SMS) */
+  ownerNotifyPhone: string | null;
 };
 
 export type BookingSlotAvailability = {
@@ -56,6 +60,8 @@ export const DEFAULT_BOOKING_SETTINGS: BookingScheduleSettings = {
   blockedSlotTimes: [],
   blockPublicHolidays: false,
   blockedDates: [],
+  ownerNotifyEnabled: false,
+  ownerNotifyPhone: null,
 };
 
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/;
@@ -129,6 +135,13 @@ function normalizeBlockedDates(raw: unknown): string[] {
     if (out.length >= MAX_BLOCKED_DATES) break;
   }
   return out.sort();
+}
+
+function normalizeOwnerNotifyPhone(raw: unknown): string | null {
+  if (raw == null) return null;
+  const digits = String(raw).replace(/\D/g, "");
+  if (digits.length < 10 || digits.length > 15) return null;
+  return digits;
 }
 
 function normalizeBreakTimeRange(
@@ -226,6 +239,9 @@ export function normalizeBookingSettings(
   base.breakTimeEnabled = breakTime.breakTimeEnabled;
   base.breakTimeStart = breakTime.breakTimeStart;
   base.breakTimeEnd = breakTime.breakTimeEnd;
+
+  base.ownerNotifyEnabled = o.ownerNotifyEnabled === true;
+  base.ownerNotifyPhone = normalizeOwnerNotifyPhone(o.ownerNotifyPhone);
 
   const openMin = parseTime24(base.openTime);
   const closeMin = parseTime24(base.closeTime);

@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { createForumPost, deleteForumPost } from "@/lib/forum";
 import { MODULE_IDS, type ModuleId } from "@/lib/modules";
 import {
   getTenantById,
@@ -74,37 +73,4 @@ export async function saveTenantProfile(formData: FormData): Promise<void> {
   revalidatePath(`/dashboard/tenants/${id}/preview`);
   revalidatePath(`/t/${tenant.slug}`);
   redirect(`/dashboard/tenants/${id}/publish?saved=1`);
-}
-
-export async function createForumPostAction(formData: FormData): Promise<void> {
-  const tenantId = String(formData.get("tenantId") ?? "");
-  const title = String(formData.get("title") ?? "");
-  const body = String(formData.get("body") ?? "");
-  if (!tenantId || !title.trim() || !body.trim()) return;
-
-  const tenant = await getTenantById(tenantId);
-  if (!tenant?.modules.forum) return;
-
-  await createForumPost(tenantId, title, body);
-
-  revalidatePath(`/dashboard/tenants/${tenantId}`);
-  revalidatePath(`/dashboard/tenants/${tenantId}/forum`);
-  revalidatePath(`/t/${tenant.slug}/forum`);
-  revalidatePath(`/t/${tenant.slug}`);
-}
-
-export async function deleteForumPostAction(formData: FormData): Promise<void> {
-  const tenantId = String(formData.get("tenantId") ?? "");
-  const postId = String(formData.get("postId") ?? "");
-  if (!tenantId || !postId) return;
-
-  const tenant = await getTenantById(tenantId);
-  if (!tenant) return;
-
-  await deleteForumPost(tenantId, postId);
-
-  revalidatePath(`/dashboard/tenants/${tenantId}`);
-  revalidatePath(`/dashboard/tenants/${tenantId}/forum`);
-  revalidatePath(`/t/${tenant.slug}/forum`);
-  revalidatePath(`/t/${tenant.slug}`);
 }

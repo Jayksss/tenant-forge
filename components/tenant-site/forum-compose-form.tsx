@@ -11,6 +11,7 @@ type Props = {
   session: TenantMemberSession | null;
   guestAllowed: boolean;
   memberAllowed: boolean;
+  csrfToken: string;
 };
 
 export function ForumComposeForm({
@@ -18,8 +19,10 @@ export function ForumComposeForm({
   session,
   guestAllowed,
   memberAllowed,
+  csrfToken,
 }: Props) {
   const showGuestName = guestAllowed && !session;
+  const needsLogin = !session && memberAllowed && !guestAllowed;
 
   return (
     <details className="group rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900/40">
@@ -27,8 +30,14 @@ export function ForumComposeForm({
         <span className="text-emerald-700 group-open:text-emerald-800 dark:text-emerald-400">
           + 글 작성
         </span>
+        {guestAllowed && memberAllowed ? (
+          <span className="mt-1 block text-xs font-normal text-zinc-500">
+            비회원·회원 모두 작성할 수 있습니다.
+          </span>
+        ) : null}
       </summary>
       <form action={createPublicForumPostAction} className="space-y-4 border-t border-zinc-100 px-5 py-5 dark:border-zinc-800">
+        <input type="hidden" name="csrfToken" value={csrfToken} />
         <input type="hidden" name="tenantSlug" value={tenant.slug} />
         {session && memberAllowed ? (
           <p className="text-xs text-zinc-500">
@@ -45,18 +54,7 @@ export function ForumComposeForm({
             />
           </FormField>
         ) : null}
-        {!session && memberAllowed && !guestAllowed ? (
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            글을 작성하려면{" "}
-            <Link
-              href={`/t/${tenant.slug}/members`}
-              className="font-medium text-emerald-700 underline dark:text-emerald-400"
-            >
-              로그인
-            </Link>
-            이 필요합니다.
-          </p>
-        ) : (
+        {!needsLogin ? (
           <>
             <FormField label="제목" htmlFor="forum-post-title" className="gap-2">
               <Input id="forum-post-title" name="title" required maxLength={300} />
@@ -77,6 +75,17 @@ export function ForumComposeForm({
               등록
             </button>
           </>
+        ) : (
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+            글을 작성하려면{" "}
+            <Link
+              href={`/t/${tenant.slug}/members`}
+              className="font-medium text-emerald-700 underline dark:text-emerald-400"
+            >
+              로그인
+            </Link>
+            이 필요합니다.
+          </p>
         )}
       </form>
     </details>

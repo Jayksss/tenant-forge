@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { cancelBookingEntry } from "@/lib/booking";
+import { cancelBookingEntry, getBookingEntry } from "@/lib/booking";
+import { notifyBookingOwner } from "@/lib/notifications/booking-owner";
 import {
   MAX_BLOCKED_RANGES,
   normalizeBookingSettings,
@@ -82,6 +83,8 @@ export async function saveBookingScheduleAction(
     breakTimeEnabled: formData.get("breakTimeEnabled") === "on",
     breakTimeStart: String(formData.get("breakTimeStart") ?? "15:00"),
     breakTimeEnd: String(formData.get("breakTimeEnd") ?? "17:00"),
+    ownerNotifyEnabled: formData.get("ownerNotifyEnabled") === "on",
+    ownerNotifyPhone: String(formData.get("ownerNotifyPhone") ?? "").trim(),
   });
 
   const plan = {
@@ -110,7 +113,11 @@ export async function cancelBookingEntryAction(
   const tenant = await getTenantById(tenantId);
   if (!tenant?.modules.booking) return;
 
-  await cancelBookingEntry(tenantId, entryId);
+  const entry = await getBookingEntry(tenantId, entryId);
+  const ok = await cancelBookingEntry(tenantId, entryId);
+  if (ok && entry) {
+    await notifyBookingOwner(tenant, "cancelled", entry);
+  }
 
   revalidatePath(`/dashboard/tenants/${tenantId}/booking`);
   revalidatePath(`/t/${tenant.slug}/booking`);

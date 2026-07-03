@@ -49,6 +49,52 @@ export function ensureSlideIds(slides: HomeSlide[]): HomeSlide[] {
 
 export const MAX_HOME_SLIDES = 8;
 
+export const HOME_COPY_LIMITS = {
+  headline: 120,
+  subheadline: 200,
+  intro: 2000,
+  slideCaption: 120,
+} as const;
+
+/** 비주얼 에디터 변경 여부 비교용 */
+export function editorPlanFingerprint(plan: SitePlan): string {
+  return JSON.stringify({
+    home: {
+      headline: plan.home.headline,
+      subheadline: plan.home.subheadline,
+      intro: plan.home.intro,
+      slides: (plan.home.slides ?? []).map((s) => ({
+        id: s.id,
+        url: s.url,
+        caption: s.caption ?? "",
+      })),
+      blocks: plan.home.blocks.map((b) => ({
+        id: b.id,
+        order: b.order,
+        visible: b.visible,
+      })),
+    },
+    pages: plan.pages.map((p) => ({
+      id: p.id,
+      order: p.order,
+      inNav: p.inNav,
+      label: p.label,
+      path: p.path,
+    })),
+  });
+}
+
+export function normalizeHomeCopy(home: SitePlan["home"]): SitePlan["home"] {
+  return {
+    ...home,
+    headline: home.headline.trim().slice(0, HOME_COPY_LIMITS.headline),
+    subheadline: home.subheadline.trim().slice(0, HOME_COPY_LIMITS.subheadline),
+    intro: home.intro.trim().slice(0, HOME_COPY_LIMITS.intro),
+    slides: ensureSlideIds(home.slides ?? []),
+    blocks: normalizeHomeBlocks(home.blocks),
+  };
+}
+
 export type SitePage = {
   id: string;
   type: SitePageType;

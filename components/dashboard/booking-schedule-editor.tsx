@@ -59,6 +59,12 @@ export function BookingScheduleEditor({ tenantId, initialSettings }: Props) {
     initialSettings.blockedDates,
   );
   const [newBlockedDate, setNewBlockedDate] = useState("");
+  const [ownerNotifyEnabled, setOwnerNotifyEnabled] = useState(
+    initialSettings.ownerNotifyEnabled,
+  );
+  const [ownerNotifyPhone, setOwnerNotifyPhone] = useState(
+    initialSettings.ownerNotifyPhone ?? "",
+  );
 
   const previewSettings = useMemo(
     (): BookingScheduleSettings => ({
@@ -73,6 +79,8 @@ export function BookingScheduleEditor({ tenantId, initialSettings }: Props) {
       blockedSlotTimes,
       blockPublicHolidays,
       blockedDates,
+      ownerNotifyEnabled,
+      ownerNotifyPhone: ownerNotifyPhone.trim() || null,
     }),
     [
       openTime,
@@ -86,6 +94,8 @@ export function BookingScheduleEditor({ tenantId, initialSettings }: Props) {
       blockedSlotTimes,
       blockPublicHolidays,
       blockedDates,
+      ownerNotifyEnabled,
+      ownerNotifyPhone,
     ],
   );
 
@@ -477,6 +487,46 @@ export function BookingScheduleEditor({ tenantId, initialSettings }: Props) {
               ))
             )}
           </ul>
+        </div>
+      </section>
+
+      <section className="space-y-3 rounded-xl border border-border bg-muted/10 p-4">
+        <div>
+          <p className="text-sm font-medium">사업주 카카오 알림</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            예약 접수·취소 시 아래 번호로 알림톡을 보냅니다. Solapi 연동 및 템플릿
+            심사가 필요합니다.
+          </p>
+        </div>
+        <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-zinc-100 bg-zinc-50/80 px-3 py-3 text-sm dark:border-zinc-800 dark:bg-zinc-900/40">
+          <input
+            type="checkbox"
+            name="ownerNotifyEnabled"
+            checked={ownerNotifyEnabled}
+            onChange={(e) => setOwnerNotifyEnabled(e.target.checked)}
+            className="mt-0.5 size-4 shrink-0 rounded border-zinc-300"
+          />
+          <span>
+            예약 알림 받기
+            <span className="mt-0.5 block text-xs text-zinc-500">
+              개발 환경에서는 서버 콘솔에 메시지가 출력됩니다.
+            </span>
+          </span>
+        </label>
+        <div className="space-y-1.5">
+          <label htmlFor="ownerNotifyPhone" className="text-sm font-medium">
+            수신 연락처
+          </label>
+          <input
+            id="ownerNotifyPhone"
+            name="ownerNotifyPhone"
+            type="tel"
+            value={ownerNotifyPhone}
+            onChange={(e) => setOwnerNotifyPhone(e.target.value)}
+            placeholder="01012345678"
+            autoComplete="tel"
+            className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
+          />
         </div>
       </section>
 

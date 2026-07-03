@@ -6,6 +6,7 @@ import {
   listForumPostsPaginated,
   parseForumPage,
 } from "@/lib/forum";
+import { getPortalCsrfToken } from "@/lib/security/csrf";
 import {
   canComposeForumPost,
   canPostForumAsGuest,
@@ -13,6 +14,7 @@ import {
   getAccessSettings,
 } from "@/lib/access-settings";
 import { getTenantMemberSession } from "@/lib/tenant-member-session";
+import { FORUM_COMPOSE_ERROR_MESSAGES, forumWriterLabel } from "@/lib/forum-display";
 import type { Tenant } from "@/lib/tenant-types";
 import { ForumComposeForm } from "@/components/tenant-site/forum-compose-form";
 import { cn } from "@/lib/utils";
@@ -158,9 +160,11 @@ function ForumPagination({
 export async function ForumPublic({
   tenant,
   page = 1,
+  error,
 }: {
   tenant: Tenant;
   page?: number;
+  error?: string;
 }) {
   const requestedPage = parseForumPage(String(page));
   const basePath = `/t/${tenant.slug}/forum`;
@@ -177,7 +181,11 @@ export async function ForumPublic({
 
   const access = getAccessSettings(tenant);
   const session = await getTenantMemberSession(tenant.slug);
+  const csrfToken = await getPortalCsrfToken(tenant.slug);
   const canCompose = canComposeForumPost(access, session);
+  const errorMessage = error
+    ? FORUM_COMPOSE_ERROR_MESSAGES[error] ?? "글 등록에 실패했습니다."
+    : null;
 
   return (
     <section className="space-y-8">
@@ -187,12 +195,19 @@ export async function ForumPublic({
         backLabel="← 홈으로"
       />
 
-      {canCompose ? (
+      {errorMessage ? (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-100">
+          {errorMessage}
+        </p>
+      ) : null}
+
+      {canCompose && csrfToken ? (
         <ForumComposeForm
           tenant={tenant}
           session={session}
           guestAllowed={canPostForumAsGuest(access)}
           memberAllowed={canPostForumAsMember(access)}
+          csrfToken={csrfToken}
         />
       ) : null}
 
@@ -212,6 +227,9 @@ export async function ForumPublic({
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium text-zinc-900 dark:text-zinc-100">
                       {row.title}
+                    </p>
+                    <p className="mt-0.5 truncate text-xs text-zinc-500 dark:text-zinc-400">
+                      {forumWriterLabel(row)}
                     </p>
                   </div>
                   <time
@@ -270,8 +288,8 @@ export async function ForumPublicDetail({
             className="mt-2 block text-sm text-zinc-500 dark:text-zinc-400"
           >
             {formatPostDate(post.createdAt)}
-            {post.writerName ? ` · ${post.writerName}` : ""}
-            {post.writerMemberEmail ? ` · ${post.writerMemberEmail}` : ""}
+            {" · "}
+            {forumWriterLabel(post)}
           </time>
         </header>
         <div className="h-[min(480px,55vh)] overflow-y-auto px-6 py-6 sm:px-8">

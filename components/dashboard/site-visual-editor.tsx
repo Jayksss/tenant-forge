@@ -32,6 +32,10 @@ import {
   ensureSlideIds,
   navPages,
   sortedHomeBlocks,
+  editorPlanFingerprint,
+  HOME_COPY_LIMITS,
+  sanitizeImageUrl,
+  MAX_HOME_SLIDES,
   type HomeBlock,
   type HomeBlockType,
   type HomeSlide,
@@ -239,17 +243,29 @@ function SortableBlockShell({
   );
 }
 
+function cloneEditorPlan(plan: SitePlan): SitePlan {
+  return {
+    ...plan,
+    home: {
+      ...plan.home,
+      slides: ensureSlideIds(plan.home.slides ?? []),
+      blocks: plan.home.blocks.map((b) => ({ ...b })),
+    },
+    pages: plan.pages.map((p) => ({ ...p })),
+  };
+}
+
 export function SiteVisualEditor({ tenant, initialPlan }: Props) {
   const router = useRouter();
-  const [plan, setPlan] = useState<SitePlan>(() => ({
-    ...initialPlan,
-    home: {
-      ...initialPlan.home,
-      slides: ensureSlideIds(initialPlan.home.slides ?? []),
-    },
-  }));
+  const [baseline, setBaseline] = useState<SitePlan>(() =>
+    cloneEditorPlan(initialPlan),
+  );
+  const [plan, setPlan] = useState<SitePlan>(() => cloneEditorPlan(initialPlan));
   const [selectedBlock, setSelectedBlock] = useState<HomeBlockType>("hero");
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<{
+    text: string;
+    kind: "success" | "error";
+  } | null>(null);
   const [pending, startTransition] = useTransition();
   const [editorReady, setEditorReady] = useState(false);
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
@@ -257,6 +273,21 @@ export function SiteVisualEditor({ tenant, initialPlan }: Props) {
   useEffect(() => {
     setEditorReady(true);
   }, []);
+
+  const isDirty = useMemo(
+    () => editorPlanFingerprint(plan) !== editorPlanFingerprint(baseline),
+    [plan, baseline],
+  );
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [isDirty]);
 
   const blockOrder = useMemo(
     () => sortedHomeBlocks(plan).map((b) => b.id),
@@ -292,7 +323,7 @@ export function SiteVisualEditor({ tenant, initialPlan }: Props) {
     [],
   );
 
-  const handleSave = () => {
+  const handleSave = useCallback(() => {
     setMessage(null);
     startTransition(async () => {
       const result = await saveSitePlanEditorAction({
@@ -301,13 +332,46 @@ export function SiteVisualEditor({ tenant, initialPlan }: Props) {
         pages: plan.pages,
       });
       if (result.ok) {
+        const saved = cloneEditorPlan({
+          ...plan,
+          home: {
+            ...plan.home,
+            slides: ensureSlideIds(plan.home.slides ?? []),
+          },
+        });
+        setBaseline(saved);
         router.refresh();
-        setMessage("저장되었습니다. 미리보기 탭에서 확인하세요.");
+        setMessage({
+          kind: "success",
+          text: "저장되었습니다. 미리보기 탭에서 확인하세요.",
+        });
       } else {
-        setMessage(result.error ?? "저장에 실패했습니다.");
+        setMessage({
+          kind: "error",
+          text: result.error ?? "저장에 실패했습니다.",
+        });
       }
     });
-  };
+  }, [plan, router, tenant.id]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "s") {
+        e.preventDefault();
+        if (!pending) handleSave();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleSave, pending]);
+
+  const handleDiscard = useCallback(() => {
+    if (!isDirty) return;
+    const ok = window.confirm("저장하지 않은 변경을 되돌릴까요?");
+    if (!ok) return;
+    setPlan(cloneEditorPlan(baseline));
+    setMessage(null);
+  }, [baseline, isDirty]);
 
   const selected = plan.home.blocks.find((b) => b.id === selectedBlock);
   const slides = plan.home.slides ?? [];
@@ -488,7 +552,7 @@ export function SiteVisualEditor({ tenant, initialPlan }: Props) {
   );
 
   const addSlide = () => {
-    if (slides.length >= 8) return;
+    if (slides.length >= MAX_HOME_SLIDES) return;
     updateHome({
       slides: [
         ...slides,
@@ -515,12 +579,18 @@ export function SiteVisualEditor({ tenant, initialPlan }: Props) {
       updateHome({ slides: [] });
     }
     updateBlock(id, { visible: false });
-    setMessage("영역을 숨겼습니다. 저장하면 공개 사이트에 반영됩니다.");
+    setMessage({
+      kind: "success",
+      text: "영역을 숨겼습니다. 저장하면 공개 사이트에 반영됩니다.",
+    });
   };
 
   const restoreBlock = (id: HomeBlockType) => {
     updateBlock(id, { visible: true });
-    setMessage("영역을 다시 노출했습니다. 저장하면 공개 사이트에 반영됩니다.");
+    setMessage({
+      kind: "success",
+      text: "영역을 다시 노출했습니다. 저장하면 공개 사이트에 반영됩니다.",
+    });
   };
 
   const visibleBlockCount = plan.home.blocks.filter((b) => b.visible).length;
@@ -532,7 +602,10 @@ export function SiteVisualEditor({ tenant, initialPlan }: Props) {
       return;
     }
     if (visibleBlockCount <= 1) {
-      setMessage("최소 하나의 영역은 남겨 두세요.");
+      setMessage({
+        kind: "error",
+        text: "최소 하나의 영역은 남겨 두세요.",
+      });
       return;
     }
     deleteBlock(id);
@@ -571,13 +644,41 @@ export function SiteVisualEditor({ tenant, initialPlan }: Props) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
-        <p className="text-sm text-muted-foreground">
-          영역을 선택한 뒤, 안쪽 요소의{" "}
-          <strong className="text-primary">순서</strong> 버튼으로 배치를 바꿀 수
-          있습니다. 영역 우측 <strong className="text-primary">순서 바꾸기</strong>
-          로 영역 순서를 조정하세요.
-        </p>
-        <div className="flex flex-wrap gap-2">
+        <div className="space-y-1">
+          <p className="text-sm text-muted-foreground">
+            영역을 선택한 뒤, 안쪽 요소의{" "}
+            <strong className="text-primary">순서</strong> 버튼으로 배치를 바꿀 수
+            있습니다. 영역 우측{" "}
+            <strong className="text-primary">순서 바꾸기</strong>로 영역 순서를
+            조정하세요.
+          </p>
+          <p className="text-xs text-muted-foreground">
+            <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px]">
+              Ctrl
+            </kbd>
+            +
+            <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px]">
+              S
+            </kbd>
+            로 저장
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {isDirty ? (
+            <span className="rounded-full border border-amber-300/60 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-100">
+              저장되지 않은 변경
+            </span>
+          ) : null}
+          {isDirty ? (
+            <button
+              type="button"
+              onClick={handleDiscard}
+              disabled={pending}
+              className="rounded-lg border border-border px-3 py-2 text-sm font-medium hover:bg-muted/50 disabled:opacity-50"
+            >
+              되돌리기
+            </button>
+          ) : null}
           <Tooltip content="저장한 내용이 방문자에게 어떻게 보이는지 확인합니다.">
             <Link
               href={`/dashboard/tenants/${tenant.id}/preview`}
@@ -600,8 +701,15 @@ export function SiteVisualEditor({ tenant, initialPlan }: Props) {
       </div>
 
       {message ? (
-        <p className="rounded-lg border border-success/30 bg-success-muted px-3 py-2 text-sm text-foreground">
-          {message}
+        <p
+          className={cn(
+            "rounded-lg border px-3 py-2 text-sm",
+            message.kind === "success"
+              ? "border-success/30 bg-success-muted text-foreground"
+              : "border-destructive/30 bg-destructive-muted text-destructive",
+          )}
+        >
+          {message.text}
         </p>
       ) : null}
 
@@ -731,6 +839,7 @@ export function SiteVisualEditor({ tenant, initialPlan }: Props) {
                   onChange={(e) =>
                     updateHome({ subheadline: e.target.value })
                   }
+                  maxLength={HOME_COPY_LIMITS.subheadline}
                   className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
                 />
               </label>
@@ -739,6 +848,7 @@ export function SiteVisualEditor({ tenant, initialPlan }: Props) {
                 <input
                   value={plan.home.headline}
                   onChange={(e) => updateHome({ headline: e.target.value })}
+                  maxLength={HOME_COPY_LIMITS.headline}
                   className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
                 />
               </label>
@@ -748,6 +858,7 @@ export function SiteVisualEditor({ tenant, initialPlan }: Props) {
                   rows={4}
                   value={plan.home.intro}
                   onChange={(e) => updateHome({ intro: e.target.value })}
+                  maxLength={HOME_COPY_LIMITS.intro}
                   className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
                 />
               </label>
@@ -759,12 +870,15 @@ export function SiteVisualEditor({ tenant, initialPlan }: Props) {
               <button
                 type="button"
                 onClick={addSlide}
-                disabled={slides.length >= 8}
+                disabled={slides.length >= MAX_HOME_SLIDES}
                 className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-medium hover:bg-zinc-50 disabled:opacity-40 dark:border-zinc-600 dark:hover:bg-zinc-800"
               >
                 슬라이드 추가
               </button>
-              {slides.map((slide, i) => (
+              {slides.map((slide, i) => {
+                const urlValid =
+                  !slide.url.trim() || sanitizeImageUrl(slide.url) != null;
+                return (
                 <div
                   key={slide.id ?? i}
                   className="space-y-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-700"
@@ -776,8 +890,19 @@ export function SiteVisualEditor({ tenant, initialPlan }: Props) {
                       onChange={(e) =>
                         updateSlide(i, { url: e.target.value })
                       }
-                      className="w-full rounded border border-zinc-300 px-2 py-1.5 font-mono text-xs dark:border-zinc-700 dark:bg-zinc-950"
+                      placeholder="https://..."
+                      className={cn(
+                        "w-full rounded border px-2 py-1.5 font-mono text-xs dark:bg-zinc-950",
+                        urlValid
+                          ? "border-zinc-300 dark:border-zinc-700"
+                          : "border-red-400 dark:border-red-700",
+                      )}
                     />
+                    {!urlValid ? (
+                      <span className="text-red-600 dark:text-red-400">
+                        http:// 또는 https:// 로 시작하는 주소만 사용할 수 있습니다.
+                      </span>
+                    ) : null}
                   </label>
                   <label className="block space-y-2 text-xs">
                     <span className="font-medium">캡션 (선택)</span>
@@ -786,6 +911,7 @@ export function SiteVisualEditor({ tenant, initialPlan }: Props) {
                       onChange={(e) =>
                         updateSlide(i, { caption: e.target.value })
                       }
+                      maxLength={HOME_COPY_LIMITS.slideCaption}
                       className="w-full rounded border border-zinc-300 px-2 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-950"
                     />
                   </label>
@@ -797,7 +923,8 @@ export function SiteVisualEditor({ tenant, initialPlan }: Props) {
                     삭제
                   </button>
                 </div>
-              ))}
+              );
+              })}
             </div>
           ) : null}
 

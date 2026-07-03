@@ -9,14 +9,24 @@ import {
   getAccessSettings,
 } from "@/lib/access-settings";
 import { createForumPost } from "@/lib/forum";
+import { guardPublicMutation } from "@/lib/security/public-guard";
+import { PUBLIC_RATE_LIMITS } from "@/lib/security/rate-limit";
+import { validateForumPostInput } from "@/lib/validation/forum-public";
 import { getTenantMemberSession } from "@/lib/tenant-member-session";
 import { getTenantBySlug } from "@/lib/tenant-store";
 
 export async function createPublicForumPostAction(formData: FormData): Promise<void> {
   const tenantSlug = String(formData.get("tenantSlug") ?? "");
-  const title = String(formData.get("title") ?? "");
-  const body = String(formData.get("body") ?? "");
-  const writerName = String(formData.get("writerName") ?? "");
+
+  const guard = await guardPublicMutation({
+    scope: "forum:post",
+    tenantSlug,
+    formData,
+    rateLimit: PUBLIC_RATE_LIMITS.forumPost,
+  });
+  if (!guard.ok) {
+    redirect(`/t/${tenantSlug}/forum?error=security`);
+  }
 
   const tenant = await getTenantBySlug(tenantSlug);
   if (!tenant?.modules.forum) return;
@@ -35,8 +45,20 @@ export async function createPublicForumPostAction(formData: FormData): Promise<v
     redirect(`/t/${tenantSlug}/forum?error=auth`);
   }
 
-  if (guestPost && !writerName.trim()) return;
-  if (!title.trim() || !body.trim()) return;
+  const validated = validateForumPostInput(
+    {
+      tenantSlug,
+      title: String(formData.get("title") ?? ""),
+      body: String(formData.get("body") ?? ""),
+      writerName: String(formData.get("writerName") ?? ""),
+    },
+    { requireWriterName: guestPost },
+  );
+  if (!validated.ok) {
+    redirect(`/t/${tenantSlug}/forum?error=validation`);
+  }
+
+  const { title, body, writerName } = validated.value;
 
   const post = await createForumPost(tenant.id, title, body, {
     name: guestPost ? writerName : undefined,

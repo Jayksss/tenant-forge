@@ -1,6 +1,12 @@
 import { prisma } from "./db";
-import { formatDbId, parseDbId } from "./db-id";
+import { formatDbId } from "./db-id";
 import type { DbTx } from "./prisma-types";
+import {
+  activeTenantWhere,
+  tenantChildWhere,
+  toChildDbId,
+  toTenantDbId,
+} from "./tenant-scope";
 import { isValidLookupPhone, normalizePhone, phonesMatch } from "./phone";
 import {
   buildSlotAvailability,
@@ -92,7 +98,7 @@ export async function countBookedTeamsBySlot(
   tenantId: string,
   dateYmd: string,
 ): Promise<Map<string, number>> {
-  const tid = parseDbId(tenantId);
+  const tid = toTenantDbId(tenantId);
   if (tid == null) return new Map();
 
   const dayStart = slotStartToDate(dateYmd, "00:00");
@@ -103,8 +109,7 @@ export async function countBookedTeamsBySlot(
 
   const rows = await prisma.bookingEntry.findMany({
     where: {
-      tenantId: tid,
-      useYn: "Y",
+      ...activeTenantWhere(tid),
       slotStart: { gte: dayStart, lte: dayEnd },
     },
     select: { slotStart: true, teamCount: true },
@@ -134,11 +139,11 @@ export async function listBookingEntries(
   tenantId: string,
   limit = 50,
 ): Promise<BookingEntryRecord[]> {
-  const tid = parseDbId(tenantId);
+  const tid = toTenantDbId(tenantId);
   if (tid == null) return [];
 
   const rows = await prisma.bookingEntry.findMany({
-    where: { tenantId: tid, useYn: "Y" },
+    where: activeTenantWhere(tid),
     orderBy: { slotStart: "desc" },
     take: limit,
   });
@@ -165,7 +170,7 @@ export async function listBookingEntriesPaginated(
   tenantId: string,
   opts?: { page?: number; pageSize?: number; dateYmd?: string | null },
 ): Promise<BookingEntryListResult> {
-  const tid = parseDbId(tenantId);
+  const tid = toTenantDbId(tenantId);
   const pageSize = Math.min(Math.max(1, opts?.pageSize ?? ADMIN_BOOKING_PAGE_SIZE), 50);
   if (tid == null) {
     return { entries: [], total: 0, page: 1, pageSize, totalPages: 0 };
@@ -185,8 +190,7 @@ export async function listBookingEntriesPaginated(
   }
 
   const where = {
-    tenantId: tid,
-    useYn: "Y" as const,
+    ...activeTenantWhere(tid),
     ...(slotStartFilter ? { slotStart: slotStartFilter } : {}),
   };
 
@@ -217,7 +221,7 @@ export async function getBookingCountsByDateInMonth(
   year: number,
   month: number,
 ): Promise<Record<string, number>> {
-  const tid = parseDbId(tenantId);
+  const tid = toTenantDbId(tenantId);
   if (tid == null) return {};
 
   const monthStart = new Date(year, month, 1, 0, 0, 0, 0);
@@ -225,8 +229,7 @@ export async function getBookingCountsByDateInMonth(
 
   const rows = await prisma.bookingEntry.findMany({
     where: {
-      tenantId: tid,
-      useYn: "Y",
+      ...activeTenantWhere(tid),
       slotStart: { gte: monthStart, lte: monthEnd },
     },
     select: { slotStart: true },
@@ -245,14 +248,13 @@ export async function lookupGuestBookingsByPhone(
   guestPhone: string,
   limit = 30,
 ): Promise<BookingEntryRecord[]> {
-  const tid = parseDbId(tenantId);
+  const tid = toTenantDbId(tenantId);
   if (tid == null || !isValidLookupPhone(guestPhone)) return [];
 
   const digits = normalizePhone(guestPhone);
   const rows = await prisma.bookingEntry.findMany({
     where: {
-      tenantId: tid,
-      useYn: "Y",
+      ...activeTenantWhere(tid),
       guestPhone: { not: null },
     },
     orderBy: { slotStart: "desc" },
@@ -270,14 +272,13 @@ export async function listBookingsByMemberEmail(
   memberEmail: string,
   limit = 30,
 ): Promise<BookingEntryRecord[]> {
-  const tid = parseDbId(tenantId);
+  const tid = toTenantDbId(tenantId);
   const email = memberEmail.trim().toLowerCase();
   if (tid == null || !email) return [];
 
   const rows = await prisma.bookingEntry.findMany({
     where: {
-      tenantId: tid,
-      useYn: "Y",
+      ...activeTenantWhere(tid),
       memberEmail: email,
     },
     orderBy: { slotStart: "desc" },
@@ -297,7 +298,7 @@ export async function createBookingEntry(input: {
   settings: BookingScheduleSettings;
   requireGuestPhone?: boolean;
 }): Promise<{ ok: true; entry: BookingEntryRecord } | { ok: false; error: string }> {
-  const tid = parseDbId(input.tenantId);
+  const tid = toTenantDbId(input.tenantId);
   if (tid == null) return { ok: false, error: "잘못된 사이트입니다." };
 
   const name = input.guestName.trim();
@@ -365,16 +366,30 @@ export async function createBookingEntry(input: {
   }
 }
 
+export async function getBookingEntry(
+  tenantId: string,
+  entryId: string,
+): Promise<BookingEntryRecord | null> {
+  const tid = toTenantDbId(tenantId);
+  const eid = toChildDbId(entryId);
+  if (tid == null || eid == null) return null;
+
+  const row = await prisma.bookingEntry.findFirst({
+    where: { ...tenantChildWhere(tid, eid), useYn: "Y" },
+  });
+  return row ? mapEntry(row) : null;
+}
+
 export async function cancelBookingEntry(
   tenantId: string,
   entryId: string,
 ): Promise<boolean> {
-  const tid = parseDbId(tenantId);
-  const eid = parseDbId(entryId);
+  const tid = toTenantDbId(tenantId);
+  const eid = toChildDbId(entryId);
   if (tid == null || eid == null) return false;
 
   const result = await prisma.bookingEntry.updateMany({
-    where: { id: eid, tenantId: tid },
+    where: tenantChildWhere(tid, eid),
     data: { useYn: "N" },
   });
   return result.count > 0;

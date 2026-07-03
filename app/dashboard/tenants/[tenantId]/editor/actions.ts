@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import {
   normalizeHomeBlocks,
+  normalizeHomeCopy,
   parseHomeSlides,
   sanitizeImageUrl,
   type SitePlan,
@@ -34,15 +35,25 @@ export async function saveSitePlanEditorAction(payload: {
     caption: s.caption,
   }));
 
+  const slidesBlockVisible = normalizeHomeBlocks(payload.home.blocks).some(
+    (b) => b.id === "slides" && b.visible,
+  );
+  if (slidesBlockVisible && slides.length === 0) {
+    return {
+      ok: false,
+      error: "슬라이드 영역이 켜져 있으면 유효한 이미지 URL을 1개 이상 추가하세요.",
+    };
+  }
+
+  const normalizedHome = normalizeHomeCopy({
+    ...payload.home,
+    slides,
+    blocks: normalizeHomeBlocks(payload.home.blocks),
+  });
+
   const plan: SitePlan = {
     ...tenant.sitePlan,
-    home: {
-      headline: String(payload.home.headline ?? "").trim(),
-      subheadline: String(payload.home.subheadline ?? "").trim(),
-      intro: String(payload.home.intro ?? "").trim(),
-      slides,
-      blocks: normalizeHomeBlocks(payload.home.blocks),
-    },
+    home: normalizedHome,
     ...(payload.pages ? { pages: payload.pages } : {}),
   };
 
