@@ -68,3 +68,7 @@ npm run dev
 ## 호스트 라우팅
 
 `foo.localhost:20600` → `/t/foo` (middleware). 운영 시 `TENANT_HOST_SUFFIX` 설정.
+
+## 프로젝트 현황
+
+전체 진행 상황·완료 로드맵·운영 체크리스트: [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md)
